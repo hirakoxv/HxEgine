@@ -276,17 +276,8 @@ ThemeData buildHxTheme() {
       ),
     ),
     checkboxTheme: CheckboxThemeData(
-      shape: WidgetStatePropertyAll(
-        RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-      ),
-      side: WidgetStateProperty.resolveWith(
-        (states) => BorderSide(
-          color: states.contains(WidgetState.selected)
-              ? HxPalette.accent
-              : HxPalette.borderStrong,
-          width: 1.5,
-        ),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+      side: const BorderSide(color: HxPalette.borderStrong, width: 1.5),
       fillColor: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.selected)
             ? HxPalette.accent
