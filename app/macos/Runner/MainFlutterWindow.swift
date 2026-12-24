@@ -12,6 +12,9 @@ class MainFlutterWindow: NSWindow {
     self.contentViewController = flutterViewController
     // Same logical baseline as Windows and Linux: 380x520, at least 360x480.
     self.title = "HxEgine"
+    self.appearance = NSAppearance(named: .darkAqua)
+    self.backgroundColor = NSColor(
+      calibratedRed: 23.0 / 255.0, green: 16.0 / 255.0, blue: 17.0 / 255.0, alpha: 1.0)
     self.contentMinSize = NSSize(width: 360, height: 480)
     self.setContentSize(NSSize(width: 380, height: 520))
     self.center()
