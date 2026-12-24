@@ -7,6 +7,7 @@ import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.view.WindowManager
 import android.Manifest
 import android.content.pm.PackageManager
 import io.flutter.embedding.android.FlutterActivity
@@ -15,8 +16,21 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private var consentPending = false
-    override fun onResume() { super.onResume();PilotRuntime.dashboard(true) }
-    override fun onPause() { PilotRuntime.dashboard(false);super.onPause() }
+    override fun onResume() {
+        super.onResume()
+        syncKeepScreenOn()
+        PilotRuntime.dashboard(true)
+    }
+    override fun onPause() {
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        PilotRuntime.dashboard(false)
+        super.onPause()
+    }
+    /** Keep the display awake only while dashboard is visible and screen sharing is active. */
+    private fun syncKeepScreenOn() {
+        if (PilotRuntime.captureEpoch != 0L) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
         MethodChannel(engine.dartExecutor.binaryMessenger, "hxegine/android").setMethodCallHandler { call, result ->
@@ -31,7 +45,10 @@ class MainActivity : FlutterActivity() {
                             }
                         },"HxEgine setup").start()
                     }
-                    "status" -> result.success(PilotRuntime.status())
+                    "status" -> {
+                        syncKeepScreenOn()
+                        result.success(PilotRuntime.status())
+                    }
                     "shareLogs" -> {
                         val reply=org.json.JSONObject(PlatformBridge.request(org.json.JSONObject().put("command","diagnostics").put("include_tail",true).toString()))
                         check(reply.optBoolean("ok")) {reply.optString("error")}
