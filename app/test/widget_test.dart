@@ -189,6 +189,33 @@ void main() {
     },
   );
   testWidgets(
+    'covered-board errors explain how to move the floating controls',
+    (tester) async {
+      final controller = ActionController()
+        ..initialize(initializeEngine: false);
+      addTearDown(() async {
+        await controller.close();
+        controller.dispose();
+      });
+      controller.configure({'color': 'w'});
+      controller.setupAttempted = true;
+      controller.presentCapabilities(busy: false, canAuto: true);
+      controller.error =
+          'Board detection failed: Move floating controls outside the chessboard';
+      await tester.pumpWidget(HxEgineApp(controller: controller));
+      expect(
+        find.text('Move floating controls off the board'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Drag the floating bubble or panel'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets(
     'phone can change color without a keyboard and preserves settings at large text size',
     (tester) async {
       tester.view.physicalSize = const Size(320, 568);

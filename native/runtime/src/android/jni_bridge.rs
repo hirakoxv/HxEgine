@@ -25,6 +25,19 @@ pub extern "system" fn Java_io_github_otakuweber_hxegine_PlatformBridge_overlay(
     }
 }
 #[no_mangle]
+pub extern "system" fn Java_io_github_otakuweber_hxegine_PlatformBridge_boardBounds(
+    mut env: JNIEnv,
+    _this: JObject,
+    epoch: jlong,
+) -> jstring {
+    match bridge().board_bounds(epoch as u64) {
+        Some([left, top, right, bottom]) => {
+            text(&mut env, format!("[{left},{top},{right},{bottom}]"))
+        }
+        None => std::ptr::null_mut(),
+    }
+}
+#[no_mangle]
 pub extern "system" fn Java_io_github_otakuweber_hxegine_PlatformBridge_gestureCurrent(
     _env: JNIEnv,
     _this: JObject,

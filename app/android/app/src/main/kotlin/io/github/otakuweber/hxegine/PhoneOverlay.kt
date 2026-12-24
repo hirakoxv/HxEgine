@@ -19,6 +19,7 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -35,6 +36,8 @@ class PhoneOverlay(private val service: AccessibilityService) {
     private var layoutPending = true
     private var epoch = 0L
     private var lastBounds: Rect? = null
+    private var board: Rect? = null
+    private var boardEpoch = 0L
     private var state = JSONObject()
     private var bubble: ImageButton? = null
     private val bubbleLogo by lazy {
@@ -93,7 +96,16 @@ class PhoneOverlay(private val service: AccessibilityService) {
         if (closed) return false
         val safe = usable()
         val width = root.width.takeIf { it > 0 } ?: params.width
-        val height = root.height.takeIf { it > 0 } ?: dp(48)
+        val height = root.height.takeIf { it > 0 } ?: dp(if (expanded) 112 else 48)
+        board?.let { known ->
+            choosePlacement(safe, width, height, known)?.let { (targetRight, targetVertical) ->
+                if (targetRight != right || abs(targetVertical - vertical) > 0.0001f) {
+                    right = targetRight
+                    vertical = targetVertical
+                    preferences.edit().putBoolean("right", right).putFloat("vertical", vertical).apply()
+                }
+            }
+        }
         val x = if (right) (safe.right-width).coerceAtLeast(safe.left) else safe.left
         val y = safe.top + ((safe.height()-height).coerceAtLeast(0)*vertical).roundToInt()
         if (params.x != x || params.y != y) {
@@ -102,6 +114,74 @@ class PhoneOverlay(private val service: AccessibilityService) {
             return true
         }
         return false
+    }
+    /** Pick the closest edge-docked spot that leaves the detected board completely unobstructed. */
+    private fun choosePlacement(safe: Rect, width: Int, height: Int, known: Rect): Pair<Boolean, Float>? {
+        val left = safe.left
+        val maxX = (safe.right - width).coerceAtLeast(left)
+        val maxY = (safe.bottom - height).coerceAtLeast(safe.top)
+        if (width <= 0 || height <= 0) return null
+        val pad = dp(6)
+        val preferredY = safe.top + ((safe.height() - height).coerceAtLeast(0) * vertical).roundToInt()
+        val ys = linkedSetOf(
+            preferredY.coerceIn(safe.top, maxY),
+            safe.top,
+            maxY,
+            (known.top - height - pad).coerceIn(safe.top, maxY),
+            (known.bottom + pad).coerceIn(safe.top, maxY),
+        )
+        val preferredX = if (right) maxX else left
+        var best: Pair<Boolean, Float>? = null
+        var bestScore = Double.MAX_VALUE
+        for (sideRight in if (right) listOf(true, false) else listOf(false, true)) {
+            val x = if (sideRight) maxX else left
+            if (x < safe.left || x + width > safe.right) continue
+            for (y in ys) {
+                if (y < safe.top || y + height > safe.bottom) continue
+                val clear = x + width + pad <= known.left || x - pad >= known.right ||
+                    y + height + pad <= known.top || y - pad >= known.bottom
+                if (!clear) continue
+                val sidePenalty = if (sideRight == right) 0.0 else 100000.0
+                val score = sidePenalty + abs(x - preferredX) + abs(y - preferredY)
+                if (score < bestScore) {
+                    val span = (safe.height() - height).coerceAtLeast(1)
+                    val targetVertical = ((y - safe.top).toFloat() / span).coerceIn(0f, 1f)
+                    best = sideRight to targetVertical
+                    bestScore = score
+                }
+            }
+        }
+        return best
+    }
+    private fun overlayBounds(): Rect? {
+        if (root.width <= 0 || root.height <= 0) return null
+        val point = IntArray(2)
+        root.getLocationOnScreen(point)
+        return Rect(point[0] - dp(2), point[1] - dp(2),
+            point[0] + root.width + dp(2), point[1] + root.height + dp(2))
+    }
+    private fun readBoard(): Rect? {
+        val current = PilotRuntime.captureEpoch
+        if (current == 0L) {
+            boardEpoch = 0L
+            return null
+        }
+        if (current != boardEpoch) {
+            boardEpoch = current
+            board = null
+        }
+        val raw = try { PlatformBridge.boardBounds(current) } catch (_: Exception) { null } ?: return null
+        return try {
+            val bounds = JSONArray(raw)
+            if (bounds.length() == 4) Rect(bounds.getInt(0), bounds.getInt(1), bounds.getInt(2), bounds.getInt(3)) else null
+        } catch (_: Exception) { null }
+    }
+    private fun syncBoard() {
+        val next = readBoard()
+        board = next
+        if (next == null || dragging || closed) return
+        val current = overlayBounds() ?: return
+        if (Rect.intersects(current, next)) dock()
     }
     private fun publishBounds() {
         if (closed) return
@@ -279,6 +359,7 @@ class PhoneOverlay(private val service: AccessibilityService) {
     fun update(snapshot: JSONObject) {
         if (closed) return
         state=snapshot
+        syncBoard()
         val busy=state.optBoolean("busy")
         updateBubble(busy)
         identity?.text=if(state.optString("engine")=="maia")"Maia ${state.optInt("rating",1500)}" else "Depth ${state.optInt("depth",10)}"
@@ -326,6 +407,7 @@ class PhoneOverlay(private val service: AccessibilityService) {
         state.optString("status")=="Stopping..."->"Stopping…"
         state.optString("operation")=="auto"->if(state.optString("status").startsWith("Waiting"))"Waiting" else "Auto running"
         busy->"Working"
+        state.optString("error").contains("Move floating controls outside the chessboard")->"Move controls away"
         !state.isNull("error")->"Open app for details"
         !hasColor()->"Pick a color"
         !state.optBoolean("automation_ready")->"Restart screen sharing"

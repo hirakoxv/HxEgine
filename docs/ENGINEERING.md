@@ -22,7 +22,7 @@ Flutter snapshots contain presentation state; Rust owns settings, readiness, ana
 
 The full Flutter dashboard holds setup/settings. The accessibility service owns a movable 48 dp logo bubble and a 216 dp expanded panel, about 111 dp tall at normal text scale. Metadata/status are separate from the four action buttons; large text stacks the controls. Actions have at least 48 dp touch targets. Dragging or opening the dashboard pauses automation.
 
-Controls respect system-bar/cutout bounds and remember edge/relative placement. The runtime masks measured overlay bounds, rejects covered boards and gestures crossing the controls, and discards stale geometry after movement/rotation. Expanding/collapsing does not initiate a move. Notification controls provide another route to Stop/Exit. Physical cases and remaining device checks are recorded in the test guide.
+Controls respect system-bar/cutout bounds, remember edge/relative placement, and automatically park outside the detected board bounds shared by the runtime. The runtime masks measured overlay bounds, rejects any remaining covered board and gestures crossing the controls, and discards stale geometry after movement/rotation. Expanding/collapsing does not initiate a move. Notification controls provide another route to Stop/Exit. Physical cases and remaining device checks are recorded in the test guide.
 
 ## Development guides
 

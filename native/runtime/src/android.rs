@@ -123,6 +123,7 @@ struct State {
     overlay: Option<[i32; 4]>,
     overlay_changed: Option<Instant>,
     overlay_revision: u64,
+    board: Option<[i32; 4]>,
     error: Option<String>,
 }
 #[derive(Default)]
@@ -163,6 +164,7 @@ impl Bridge {
         s.error = None;
         s.overlay = None;
         s.overlay_changed = None;
+        s.board = None;
         s.frame_requested = false;
         self.changed.notify_all();
         Ok(s.epoch)
@@ -208,6 +210,10 @@ impl Bridge {
         s.frame_requested = false;
         self.changed.notify_all();
         Ok(())
+    }
+    pub fn board_bounds(&self, epoch: u64) -> Option<[i32; 4]> {
+        let s = self.state.lock().ok()?;
+        (s.epoch == epoch && s.size.is_some()).then_some(s.board)?
     }
     pub fn overlay(&self, epoch: u64, rect: Option<[i32; 4]>) -> Result<(), String> {
         let mut s = self
@@ -464,21 +470,29 @@ pub struct AndroidCapture {
 }
 impl Capture for AndroidCapture {
     fn validate_board(&self, geometry: BoardGeometry) -> Result<(), String> {
-        let s = self
+        let mut s = self
             .bridge
             .state
             .lock()
             .map_err(|_| "Android bridge unavailable")?;
-        Bridge::check(&s, self.epoch)?;
+        let (width, height) = Bridge::check(&s, self.epoch)?;
+        // Record the detected board so the overlay can park itself in a clear margin
+        // instead of staying on top of the board.
+        let clamp = |value: f64, limit: usize| value.clamp(0., limit as f64) as i32;
+        let board = [
+            clamp(geometry.x.floor(), width),
+            clamp(geometry.y.floor(), height),
+            clamp((geometry.x + geometry.square_size * 8.).ceil(), width),
+            clamp((geometry.y + geometry.square_size * 8.).ceil(), height),
+        ];
+        s.board = Some(board);
         if s.overlay_revision != self.revision.load(Ordering::Acquire) {
             return Err("Floating controls changed during observation".into());
         }
-        if s.overlay.is_some_and(|[l, t, r, b]| {
-            geometry.x < r as f64
-                && geometry.y < b as f64
-                && geometry.x + geometry.square_size * 8. > l as f64
-                && geometry.y + geometry.square_size * 8. > t as f64
-        }) {
+        let [l, t, r, b] = board;
+        if s.overlay
+            .is_some_and(|[ol, ot, or, ob]| l < or && r > ol && t < ob && b > ot)
+        {
             return Err("Move floating controls outside the chessboard".into());
         }
         Ok(())

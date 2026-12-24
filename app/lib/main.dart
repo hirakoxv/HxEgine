@@ -898,6 +898,9 @@ class _PilotControlsState extends State<PilotControls> {
             error.contains('King can be captured') ||
             error.contains('Invalid FEN') ||
             error.contains('Expected one king'));
+    final controlsOverlap =
+        error != null &&
+        error.contains('Move floating controls outside the chessboard');
     final accent = error != null
         ? HxPalette.error
         : result != null
@@ -906,6 +909,8 @@ class _PilotControlsState extends State<PilotControls> {
     final title = error != null
         ? invalidPosition
               ? 'Check the board position'
+              : controlsOverlap
+              ? 'Move floating controls off the board'
               : 'Move could not be completed'
         : switch (result) {
             'checkmate' => 'Checkmate!',
@@ -974,6 +979,8 @@ class _PilotControlsState extends State<PilotControls> {
               error != null
                   ? invalidPosition
                         ? 'Make sure the board is fully visible and your selected color is correct, then try Play again.'
+                        : controlsOverlap
+                        ? 'Drag the floating bubble or panel to an empty area outside the chessboard, then try Play again.'
                         : 'Check the board before trying Play again. Your settings are unchanged.'
                   : move != null
                   ? 'Move played: $move'

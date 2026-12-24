@@ -14,6 +14,7 @@ object PlatformBridge {
     external fun takeGesture(epoch: Long): String?
     external fun gestureCurrent(epoch: Long, id: Long): Boolean
     external fun overlay(epoch: Long, left: Int, top: Int, right: Int, bottom: Int, visible: Boolean)
+    external fun boardBounds(epoch: Long): String?
     external fun takeFrameRequest(epoch: Long): Boolean
     external fun gestureResult(epoch: Long, id: Long, result: Int)
 }

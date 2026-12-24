@@ -278,6 +278,30 @@ fn overlay_is_masked_and_a_covered_board_is_rejected() {
     assert!(frame.mask([0, 0, 2, 1], 1).is_err());
 }
 #[test]
+fn detected_board_bounds_are_shared_for_overlay_parking() {
+    use hxegine_core::board::BoardGeometry;
+    let (bridge, epoch) = ready();
+    bridge.overlay(epoch, Some([0, 0, 10, 10])).unwrap();
+    let (capture, _) = bridge.open().unwrap();
+    assert_eq!(bridge.board_bounds(epoch), None);
+    let geometry = BoardGeometry::new(20.2, 30.7, 5.).unwrap();
+    assert!(capture.validate_board(geometry).is_ok());
+    assert_eq!(bridge.board_bounds(epoch), Some([20, 30, 61, 71]));
+    bridge.overlay(epoch, Some([25, 35, 35, 45])).unwrap();
+    let (capture, _) = bridge.open().unwrap();
+    assert!(capture
+        .validate_board(geometry)
+        .unwrap_err()
+        .contains("outside the chessboard"));
+    assert_eq!(bridge.board_bounds(epoch), Some([20, 30, 61, 71]));
+    bridge.overlay(epoch, Some([0, 0, 10, 10])).unwrap();
+    let (capture, _) = bridge.open().unwrap();
+    assert!(capture.validate_board(geometry).is_ok());
+    let next = bridge.begin(100, 100).unwrap();
+    assert_eq!(bridge.board_bounds(next), None);
+    assert_eq!(bridge.board_bounds(epoch), None);
+}
+#[test]
 fn overlay_blocks_taps_and_the_entire_drag_path_including_after_analysis() {
     let (bridge, epoch) = ready();
     bridge.overlay(epoch, Some([35, 45, 45, 55])).unwrap();
