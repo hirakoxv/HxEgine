@@ -1,7 +1,8 @@
 import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
-import 'package:chesspilot/native_client.dart';
-import 'package:chesspilot/pilot_controller.dart';
+import 'package:hxegine/native_client.dart';
+import 'package:hxegine/pilot_controller.dart';
 
 void main() {
   test(
@@ -78,7 +79,7 @@ void main() {
         client.request({
           'command': 'initialize_engine',
           'session': id,
-          'engine_path': Platform.environment['CHESSPILOT_STOCKFISH'],
+          'engine_path': Platform.environment['HXEGINE_STOCKFISH'],
         });
         expect((await waitIdle())['engine_ready'], true);
         client.request({'command': 'configure', 'session': id, 'depth': 10});
@@ -94,8 +95,8 @@ void main() {
         client.request({'command': 'close', 'session': id});
       }
     },
-    skip: Platform.environment['CHESSPILOT_STOCKFISH'] == null
-        ? 'Set CHESSPILOT_STOCKFISH for native engine integration'
+    skip: Platform.environment['HXEGINE_STOCKFISH'] == null
+        ? 'Set HXEGINE_STOCKFISH for native engine integration'
         : false,
   );
 }

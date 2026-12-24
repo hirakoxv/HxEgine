@@ -1,4 +1,4 @@
-package io.github.otakuweber.chesspilot
+package io.github.otakuweber.hxegine
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
@@ -40,7 +40,7 @@ class PilotTouchService : AccessibilityService() {
     }
     override fun onServiceConnected() {
         current = this
-        android.util.Log.i("ChessPilotTouch", "Connected ${System.identityHashCode(this)}")
+        android.util.Log.i("HxEgineTouch", "Connected ${System.identityHashCode(this)}")
         PlatformBridge.inputConnected(true)
         captureStarted()
     }
@@ -105,11 +105,11 @@ class PilotTouchService : AccessibilityService() {
     override fun onDestroy() {
         handler.removeCallbacks(poll)
         overlay?.close();overlay=null
-        android.util.Log.i("ChessPilotTouch", "Destroyed ${System.identityHashCode(this)}; owner=${current === this}")
+        android.util.Log.i("HxEgineTouch", "Destroyed ${System.identityHashCode(this)}; owner=${current === this}")
         if (current === this) {
             current = null
             PlatformBridge.inputConnected(false)
-            PilotRuntime.stopCapture("Touch control is off. Enable ChessPilot in Android Accessibility, then share your display again.")
+            PilotRuntime.stopCapture("Touch control is off. Enable HxEgine in Android Accessibility, then share your display again.")
         }
         super.onDestroy()
     }

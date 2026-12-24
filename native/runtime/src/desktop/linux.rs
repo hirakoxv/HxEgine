@@ -7,7 +7,7 @@ use super::{
     Capture, CaptureBounds, CapturedFrame,
 };
 use crate::{controller::Automation, resources};
-use chesspilot_core::{board::Point, config::MoveMode};
+use hxegine_core::{board::Point, config::MoveMode};
 use std::{
     io::{self, IoSlice},
     net::{TcpStream, ToSocketAddrs},
@@ -337,7 +337,7 @@ fn open_x11() -> Result<(LinuxCapture, LinuxInput), String> {
         .reply()
         .map_err(text)?;
     if pointer.mask.contains(KeyButMask::BUTTON1) {
-        return Err("Release the mouse button before starting ChessPilot input".into());
+        return Err("Release the mouse button before starting HxEgine input".into());
     }
     let capture = X11Capture {
         conn: conn.clone(),

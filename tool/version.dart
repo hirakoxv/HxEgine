@@ -63,7 +63,7 @@ Map<String, String> versionPlan(Directory root, String release) {
     'native/Cargo.lock': replaceVersion(
       read('native/Cargo.lock'),
       RegExp(
-        r'(\[\[package\]\]\r?\nname = "chesspilot-(?:core|runtime)"\r?\nversion = ")[^"]+(")',
+        r'(\[\[package\]\]\r?\nname = "hxegine-(?:core|runtime)"\r?\nversion = ")[^"]+(")',
       ),
       semantic,
       2,

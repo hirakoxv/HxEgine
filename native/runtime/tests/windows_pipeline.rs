@@ -1,7 +1,7 @@
 #![cfg(windows)]
 //! Controlled local board: real capture, ONNX, Stockfish, OS mouse delivery and visual verification.
-use chesspilot_core::{board::fen_to_list, detection::CLASS_TO_FEN, notation::Move, Color};
-use chesspilot_runtime::{
+use hxegine_core::{board::fen_to_list, detection::CLASS_TO_FEN, notation::Move, Color};
+use hxegine_runtime::{
     engine::{Analysis, EngineService, Timeouts},
     ffi::request,
     vision::RgbFrame,
@@ -283,7 +283,7 @@ impl Target {
             let side = ((height - 100).min(width - 100).min(960) / 8) * 8;
             assert!(side >= 400);
             *BOARD.lock().unwrap() = Some(Board::new(side));
-            let name: Vec<_> = "ChessPilot controlled pipeline test\0"
+            let name: Vec<_> = "HxEgine controlled pipeline test\0"
                 .encode_utf16()
                 .collect();
             let class = WNDCLASSW {
@@ -422,9 +422,9 @@ impl Drop for Target {
     }
 }
 #[test]
-#[ignore = "Requires CHESSPILOT_MODEL and CHESSPILOT_ORT"]
+#[ignore = "Requires HXEGINE_MODEL and HXEGINE_ORT"]
 fn controlled_renderer_is_readable_by_the_real_model() {
-    use chesspilot_runtime::vision::{OnnxPredictor, Predictor};
+    use hxegine_runtime::vision::{OnnxPredictor, Predictor};
     let mut board = Board::new(512);
     for color in [Color::White, Color::Black] {
         board.color = color;
@@ -437,12 +437,12 @@ fn controlled_renderer_is_readable_by_the_real_model() {
             .collect();
         let frame = RgbFrame::new(512, 512, rgb).unwrap();
         let mut model = OnnxPredictor::load(
-            std::path::Path::new(&std::env::var("CHESSPILOT_MODEL").unwrap()),
-            std::path::Path::new(&std::env::var("CHESSPILOT_ORT").unwrap()),
+            std::path::Path::new(&std::env::var("HXEGINE_MODEL").unwrap()),
+            std::path::Path::new(&std::env::var("HXEGINE_ORT").unwrap()),
         )
         .unwrap();
         let boxes = model.predict(&frame).unwrap();
-        let detected = chesspilot_core::detection::get_fen_from_position(color, &boxes).unwrap();
+        let detected = hxegine_core::detection::get_fen_from_position(color, &boxes).unwrap();
         assert_eq!(
             detected.map(|b| b.fen).as_deref(),
             Some(if color == Color::White {
@@ -454,9 +454,9 @@ fn controlled_renderer_is_readable_by_the_real_model() {
     }
 }
 #[test]
-#[ignore = "Requires CHESSPILOT_DESKTOP_TEST=1, native engine/model/runtime and interactive Windows; owns a temporary full-screen board"]
+#[ignore = "Requires HXEGINE_DESKTOP_TEST=1, native engine/model/runtime and interactive Windows; owns a temporary full-screen board"]
 fn real_session_manual_and_auto_moves_are_visually_confirmed_in_both_colors_and_modes() {
-    assert_eq!(std::env::var("CHESSPILOT_DESKTOP_TEST").as_deref(), Ok("1"));
+    assert_eq!(std::env::var("HXEGINE_DESKTOP_TEST").as_deref(), Ok("1"));
     assert!(unsafe { GetAsyncKeyState(VK_LBUTTON as i32) } >= 0);
     let target = Target::new();
     let id = request(json!({"command":"open"})).unwrap()["session"]
@@ -464,7 +464,7 @@ fn real_session_manual_and_auto_moves_are_visually_confirmed_in_both_colors_and_
         .unwrap();
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let mut opponent = EngineService::new(
-            Command::new(std::env::var_os("CHESSPILOT_STOCKFISH").unwrap()),
+            Command::new(std::env::var_os("HXEGINE_STOCKFISH").unwrap()),
             vec![
                 "setoption name Hash value 16".into(),
                 "setoption name Threads value 1".into(),
@@ -472,7 +472,7 @@ fn real_session_manual_and_auto_moves_are_visually_confirmed_in_both_colors_and_
             Timeouts::default(),
         )
         .unwrap();
-        request(json!({"command":"initialize","session":id,"engine_path":std::env::var("CHESSPILOT_STOCKFISH").unwrap(),"model_path":std::env::var("CHESSPILOT_MODEL").unwrap(),"runtime_path":std::env::var("CHESSPILOT_ORT").unwrap()})).unwrap();
+        request(json!({"command":"initialize","session":id,"engine_path":std::env::var("HXEGINE_STOCKFISH").unwrap(),"model_path":std::env::var("HXEGINE_MODEL").unwrap(),"runtime_path":std::env::var("HXEGINE_ORT").unwrap()})).unwrap();
         let ready = target.wait_idle(id);
         assert!(ready["error"].is_null(), "{ready}");
         assert_eq!(ready["automation_ready"], true);

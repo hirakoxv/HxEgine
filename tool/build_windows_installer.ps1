@@ -20,9 +20,9 @@ $versionQuad = ($appVersion -split '-')[0] + '.' + $buildNumber
 foreach ($part in $versionQuad.Split('.')) {
     if ([long]$part -gt 65535) { throw 'Windows version components must fit in 16 bits.' }
 }
-$required = @('chesspilot.exe', 'chesspilot_runtime.dll', 'flutter_windows.dll', 'onnxruntime.dll',
+$required = @('hxegine.exe', 'hxegine_runtime.dll', 'flutter_windows.dll', 'onnxruntime.dll',
     'onnxruntime_providers_shared.dll', 'msvcp140.dll', 'vcruntime140.dll', 'chess_detection.onnx',
-    'ChessPilot-LICENSE.txt', 'data/app.so', 'data/icudtl.dat',
+    'HxEgine-LICENSE.txt', 'data/app.so', 'data/icudtl.dat',
     'licenses/ONNXRuntime/ONNXRuntime-LICENSE.txt', 'licenses/ONNXRuntime/ONNXRuntime-ThirdPartyNotices.txt',
     'licenses/ONNXRuntime/ONNXRuntime-SOURCE.txt', 'licenses/Pillow-LICENSE.txt')
 foreach ($file in $required) {
@@ -33,7 +33,7 @@ foreach ($file in $required) {
 if (-not (Test-Path -LiteralPath (Join-Path $BundleDir 'data/flutter_assets') -PathType Container)) {
     throw 'Missing Flutter assets; rebuild the complete release bundle.'
 }
-$exe = Get-Item -LiteralPath (Join-Path $BundleDir 'chesspilot.exe')
+$exe = Get-Item -LiteralPath (Join-Path $BundleDir 'hxegine.exe')
 if ($exe.VersionInfo.ProductVersion -ne "$appVersion+$buildNumber") {
     throw 'The release executable version differs from pubspec.yaml; rebuild before packaging.'
 }
@@ -64,12 +64,12 @@ if (-not $IsccPath -or -not (Test-Path -LiteralPath $IsccPath -PathType Leaf)) {
     throw 'Install Inno Setup 6.3 or newer, put ISCC.exe on PATH, or pass -IsccPath.'
 }
 New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
-$outputName = "ChessPilot-$appVersion-windows-x64"
+$outputName = "HxEgine-$appVersion-windows-x64"
 if ($TestPackage) { $outputName += '-test' }
 $outputName += '-setup'
 $arguments = @('/Qp', "/DBundleDir=$BundleDir", "/DOutputDir=$OutputDir", "/DOutputName=$outputName",
     "/DAppVersion=$appVersion", "/DVersionQuad=$versionQuad")
 if ($TestPackage) { $arguments += '/DTestPackage=1' }
-& $IsccPath @arguments (Join-Path $repo 'packaging/windows/chesspilot.iss')
+& $IsccPath @arguments (Join-Path $repo 'packaging/windows/hxegine.iss')
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE." }
 Get-Item -LiteralPath (Join-Path $OutputDir "$outputName.exe")

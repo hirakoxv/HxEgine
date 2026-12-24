@@ -1,5 +1,5 @@
 // A plain AppKit window that prints the mouse events it receives. The macOS CI job
-// drives ChessPilot's real move gestures over it to prove presses reach an app.
+// drives HxEgine's real move gestures over it to prove presses reach an app.
 import AppKit
 
 final class Target: NSView {

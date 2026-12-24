@@ -1,8 +1,8 @@
-use chesspilot_core::{
+use hxegine_core::{
     detection::{get_fen_from_position, Detection},
     Color,
 };
-use chesspilot_runtime::vision::{
+use hxegine_runtime::vision::{
     decode_boxes, preprocess_image, BoardReader, Letterbox, OnnxPredictor, Predictor, RgbFrame,
 };
 use serde_json::Value;
@@ -176,10 +176,10 @@ fn normal_raw_refined_and_tiled_search_preserve_screen_coordinates() {
 }
 
 #[test]
-#[ignore = "Requires CHESSPILOT_MODEL and CHESSPILOT_ORT native runtime"]
+#[ignore = "Requires HXEGINE_MODEL and HXEGINE_ORT native runtime"]
 fn actual_onnx_inference_and_zoom_search_match_reference() {
-    let model = PathBuf::from(std::env::var_os("CHESSPILOT_MODEL").unwrap());
-    let runtime = PathBuf::from(std::env::var_os("CHESSPILOT_ORT").unwrap());
+    let model = PathBuf::from(std::env::var_os("HXEGINE_MODEL").unwrap());
+    let runtime = PathBuf::from(std::env::var_os("HXEGINE_ORT").unwrap());
     let mut reader = BoardReader::new(OnnxPredictor::load(&model, &runtime).unwrap());
     let manifest = manifest();
     let w = manifest["source"][0].as_u64().unwrap() as usize;
@@ -241,13 +241,13 @@ fn actual_onnx_inference_and_zoom_search_match_reference() {
 }
 
 #[test]
-#[ignore = "Requires externally generated CHESSPILOT_PARITY_REPORT, CHESSPILOT_MODEL and CHESSPILOT_ORT"]
+#[ignore = "Requires externally generated HXEGINE_PARITY_REPORT, HXEGINE_MODEL and HXEGINE_ORT"]
 fn actual_reported_image_matches_reference() {
-    use chesspilot_core::detection::{
+    use hxegine_core::detection::{
         CHESSBOARD_CLASS_ID, CLASS_TO_FEN, PROMOTION_PIECE_IDS, PROMOTION_PIECE_IDS_BLACK,
     };
     use sha2::{Digest, Sha256};
-    let report_path = PathBuf::from(std::env::var_os("CHESSPILOT_PARITY_REPORT").unwrap());
+    let report_path = PathBuf::from(std::env::var_os("HXEGINE_PARITY_REPORT").unwrap());
     let report: Value = serde_json::from_slice(&std::fs::read(&report_path).unwrap()).unwrap();
     assert_eq!(report["scenes"].as_array().unwrap().len(), 16);
     assert_eq!(report["class_to_fen"], serde_json::json!(CLASS_TO_FEN));
@@ -263,8 +263,8 @@ fn actual_reported_image_matches_reference() {
         report["promotion_black"],
         serde_json::json!(PROMOTION_PIECE_IDS_BLACK)
     );
-    let model = PathBuf::from(std::env::var_os("CHESSPILOT_MODEL").unwrap());
-    let runtime = PathBuf::from(std::env::var_os("CHESSPILOT_ORT").unwrap());
+    let model = PathBuf::from(std::env::var_os("HXEGINE_MODEL").unwrap());
+    let runtime = PathBuf::from(std::env::var_os("HXEGINE_ORT").unwrap());
     assert_eq!(
         format!("{:x}", Sha256::digest(std::fs::read(&model).unwrap())),
         report["model_sha256"].as_str().unwrap()

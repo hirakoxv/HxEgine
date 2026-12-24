@@ -1,4 +1,4 @@
-use chesspilot_runtime::{
+use hxegine_runtime::{
     cpu,
     diagnostics::{self, RotatingLog, LOG_FILENAME},
     ffi,
@@ -14,7 +14,7 @@ struct Temp(PathBuf);
 impl Temp {
     fn new() -> Self {
         let path = std::env::temp_dir().join(format!(
-            "chesspilot-log-{}-{}",
+            "hxegine-log-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
@@ -30,7 +30,7 @@ impl Drop for Temp {
 #[test]
 fn rotation_retains_order_reopens_existing_data_and_preserves_unrelated_logs() {
     let temp = Temp::new();
-    fs::write(temp.0.join("chesspilot.log"), b"Unrelated log").unwrap();
+    fs::write(temp.0.join("hxegine.log"), b"Unrelated log").unwrap();
     {
         let mut log = RotatingLog::new(&temp.0, 12, 2).unwrap();
         for text in [
@@ -69,7 +69,7 @@ fn rotation_retains_order_reopens_existing_data_and_preserves_unrelated_logs() {
         "fourth-line\n"
     );
     assert_eq!(
-        fs::read(temp.0.join("chesspilot.log")).unwrap(),
+        fs::read(temp.0.join("hxegine.log")).unwrap(),
         b"Unrelated log"
     );
 }
@@ -98,11 +98,11 @@ fn path_order_matches_windows_and_xdg_with_explicit_android_private_storage() {
     let lookup = |key: &str| env.get(key).cloned();
     assert_eq!(
         diagnostics::default_directories("windows", lookup, &temp.0)[0],
-        temp.0.join("local/ChessPilot/logs")
+        temp.0.join("local/HxEgine/logs")
     );
     assert_eq!(
         diagnostics::default_directories("linux", lookup, &temp.0)[0],
-        temp.0.join("state/chesspilot/logs")
+        temp.0.join("state/hxegine/logs")
     );
     assert!(diagnostics::default_directories("android", lookup, &temp.0).is_empty());
     let relative = |key: &str| (key == "XDG_STATE_HOME").then(|| PathBuf::from("relative"));

@@ -58,7 +58,7 @@ jobs:
         run: bash ./gradlew :app:testReleaseUnitTest -Ptarget-platform=android-arm,android-arm64,android-x64
       - uses: actions/upload-artifact@v4
         with:
-          name: ChessPilot-android-candidates
+          name: HxEgine-android-candidates
           path: dist/*/android/*.apk
           if-no-files-found: error
           compression-level: 0
@@ -70,11 +70,11 @@ jobs:
     env:
       RUSTUP_TOOLCHAIN: 1.92.0
       MACOSX_DEPLOYMENT_TARGET: '11.0'
-      CHESSPILOT_DATA_HOME: ${{ github.workspace }}/native/target/ci-data
-      CHESSPILOT_LOG_DIR: ${{ github.workspace }}/native/target/ci-logs
-      CHESSPILOT_MODEL: ${{ github.workspace }}/assets/models/chess_detection.onnx
-      CHESSPILOT_ORT: ${{ github.workspace }}/app/build/macos/Build/Products/Release/ChessPilot.app/Contents/Frameworks/libonnxruntime.dylib
-      CHESSPILOT_LIBRARY_PATH: ${{ github.workspace }}/app/build/macos/Build/Products/Release/ChessPilot.app/Contents/Frameworks/libchesspilot_runtime.dylib
+      HXEGINE_DATA_HOME: ${{ github.workspace }}/native/target/ci-data
+      HXEGINE_LOG_DIR: ${{ github.workspace }}/native/target/ci-logs
+      HXEGINE_MODEL: ${{ github.workspace }}/assets/models/chess_detection.onnx
+      HXEGINE_ORT: ${{ github.workspace }}/app/build/macos/Build/Products/Release/HxEgine.app/Contents/Frameworks/libonnxruntime.dylib
+      HXEGINE_LIBRARY_PATH: ${{ github.workspace }}/app/build/macos/Build/Products/Release/HxEgine.app/Contents/Frameworks/libhxegine_runtime.dylib
     steps:
       - uses: actions/checkout@v4
       - name: Verify bundled detection model
@@ -106,7 +106,7 @@ jobs:
       - name: Run Flutter against the packaged runtime
         working-directory: app
         env:
-          CHESSPILOT_MAIA_LIVE: '1'
+          HXEGINE_MAIA_LIVE: '1'
         run: flutter test --no-pub
       - name: Check real ONNX inference and refined search
         run: cargo test --manifest-path native/Cargo.toml --release --locked --test vision actual_onnx_inference_and_zoom_search_match_reference -- --ignored
@@ -127,7 +127,7 @@ jobs:
           gh release download --repo official-stockfish/Stockfish --pattern "$archive" --dir "$sf"
           if [[ $archive == *.zip ]]; then 7z x -bd -y "-o$sf" "$sf/$archive" > /dev/null; else tar -xzf "$sf/$archive" -C "$sf"; fi
           chmod +x "$sf/stockfish/$name"
-          CHESSPILOT_STOCKFISH="$sf/stockfish/$name" CHESSPILOT_MAIA_MODEL="$RUNNER_TEMP/maia2-rapid.onnx" \
+          HXEGINE_STOCKFISH="$sf/stockfish/$name" HXEGINE_MAIA_MODEL="$RUNNER_TEMP/maia2-rapid.onnx" \
             cargo test --manifest-path native/Cargo.toml --release --locked --test maia -- --ignored --nocapture --test-threads 1
       - name: Download the official macOS Stockfish and check it answers UCI
         # Shared macOS runners are often over GitHub's anonymous API limit (403). The same
@@ -135,7 +135,7 @@ jobs:
         # the macOS app upload.
         continue-on-error: true
         env:
-          CHESSPILOT_DOWNLOAD_TEST: '1'
+          HXEGINE_DOWNLOAD_TEST: '1'
         # The app looks up Stockfish through GitHub's anonymous API; shared macOS runners
         # sometimes hit its per-address limit (403), so retry before failing.
         run: |
@@ -147,16 +147,16 @@ jobs:
       - name: Probe screen capture and pointer control (needs permissions the runner may lack)
         continue-on-error: true
         env:
-          CHESSPILOT_MACOS_LIVE_TEST: '1'
+          HXEGINE_MACOS_LIVE_TEST: '1'
         run: cargo test --manifest-path native/Cargo.toml --release --locked --test macos_live -- --ignored --nocapture --test-threads 1
       - uses: actions/upload-artifact@v4
         with:
-          name: ChessPilot-macos-universal
+          name: HxEgine-macos-universal
           path: |
-            app/build/macos/ChessPilot-*-macos-universal.zip
-            app/build/macos/ChessPilot-*-macos-universal.zip.sha256
-            app/build/macos/ChessPilot-*-macos-universal.dmg
-            app/build/macos/ChessPilot-*-macos-universal.dmg.sha256
+            app/build/macos/HxEgine-*-macos-universal.zip
+            app/build/macos/HxEgine-*-macos-universal.zip.sha256
+            app/build/macos/HxEgine-*-macos-universal.dmg
+            app/build/macos/HxEgine-*-macos-universal.dmg.sha256
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
@@ -171,20 +171,20 @@ jobs:
           - os: windows-2022
             platform: windows
             bundle: windows/x64/runner/Release
-            native: chesspilot_runtime.dll
+            native: hxegine_runtime.dll
             ort: onnxruntime.dll
           - os: ubuntu-22.04
             platform: linux
             bundle: linux/x64/release/bundle
-            native: lib/libchesspilot_runtime.so
+            native: lib/libhxegine_runtime.so
             ort: lib/libonnxruntime.so
     env:
       RUSTUP_TOOLCHAIN: 1.92.0
-      CHESSPILOT_DATA_HOME: ${{ github.workspace }}/native/target/ci-data
-      CHESSPILOT_LOG_DIR: ${{ github.workspace }}/native/target/ci-logs
-      CHESSPILOT_MODEL: ${{ github.workspace }}/assets/models/chess_detection.onnx
-      CHESSPILOT_ORT: ${{ github.workspace }}/app/build/${{ matrix.bundle }}/${{ matrix.ort }}
-      CHESSPILOT_LIBRARY_PATH: ${{ github.workspace }}/app/build/${{ matrix.bundle }}/${{ matrix.native }}
+      HXEGINE_DATA_HOME: ${{ github.workspace }}/native/target/ci-data
+      HXEGINE_LOG_DIR: ${{ github.workspace }}/native/target/ci-logs
+      HXEGINE_MODEL: ${{ github.workspace }}/assets/models/chess_detection.onnx
+      HXEGINE_ORT: ${{ github.workspace }}/app/build/${{ matrix.bundle }}/${{ matrix.ort }}
+      HXEGINE_LIBRARY_PATH: ${{ github.workspace }}/app/build/${{ matrix.bundle }}/${{ matrix.native }}
     steps:
       - uses: actions/checkout@v4
       - name: Verify bundled detection model
@@ -245,7 +245,7 @@ jobs:
       - name: Run Flutter against the packaged runtime
         working-directory: app
         env:
-          CHESSPILOT_MAIA_LIVE: '1'
+          HXEGINE_MAIA_LIVE: '1'
         run: flutter test --no-pub
       - name: Check real ONNX inference and refined search
         run: cargo test --manifest-path native/Cargo.toml --release --locked --test vision actual_onnx_inference_and_zoom_search_match_reference -- --ignored
@@ -266,17 +266,17 @@ jobs:
           gh release download --repo official-stockfish/Stockfish --pattern "$archive" --dir "$sf"
           if [[ $archive == *.zip ]]; then 7z x -bd -y "-o$sf" "$sf/$archive" > /dev/null; else tar -xzf "$sf/$archive" -C "$sf"; fi
           chmod +x "$sf/stockfish/$name"
-          CHESSPILOT_STOCKFISH="$sf/stockfish/$name" CHESSPILOT_MAIA_MODEL="$RUNNER_TEMP/maia2-rapid.onnx" \
+          HXEGINE_STOCKFISH="$sf/stockfish/$name" HXEGINE_MAIA_MODEL="$RUNNER_TEMP/maia2-rapid.onnx" \
             cargo test --manifest-path native/Cargo.toml --release --locked --test maia -- --ignored --nocapture --test-threads 1
       - name: Probe X11 capture and input capability without a gesture
         if: runner.os == 'Linux'
         env:
-          CHESSPILOT_LINUX_CAPTURE_TEST: '1'
+          HXEGINE_LINUX_CAPTURE_TEST: '1'
           XDG_SESSION_TYPE: x11
         run: xvfb-run -a cargo test --manifest-path native/Cargo.toml --release --locked --test linux_live -- --ignored --nocapture
       - name: Archive Windows bundle
         if: runner.os == 'Windows'
-        run: Compress-Archive -Path app/build/windows/x64/runner/Release/* -DestinationPath ChessPilot-windows-x64.zip
+        run: Compress-Archive -Path app/build/windows/x64/runner/Release/* -DestinationPath HxEgine-windows-x64.zip
       - name: Build single-file Windows installer
         if: runner.os == 'Windows'
         run: ./tool/build_windows_installer.ps1
@@ -285,26 +285,26 @@ jobs:
         run: ./tool/test_windows_installer.ps1
       - name: Archive Linux bundle with executable permissions
         if: runner.os == 'Linux'
-        run: tar -czf ChessPilot-linux-x64.tar.gz -C app/build/linux/x64/release/bundle .
+        run: tar -czf HxEgine-linux-x64.tar.gz -C app/build/linux/x64/release/bundle .
       - name: Build Linux portable app and installer with GTK dependencies
         if: runner.os == 'Linux'
         run: bash tool/build_linux_installer.sh
       - name: Check Linux installer lifecycle and relocated runtime
         if: runner.os == 'Linux'
-        run: bash tool/test_linux_installer.sh app/build/linux/installer/*-setup.run app/build/linux/installer/ChessPilot-*-linux-x86_64
+        run: bash tool/test_linux_installer.sh app/build/linux/installer/*-setup.run app/build/linux/installer/HxEgine-*-linux-x86_64
       - name: Check AppImage and Debian payloads without system installation
         if: runner.os == 'Linux'
         run: bash tool/test_linux_formats.sh app/build/linux/installer/*.AppImage app/build/linux/installer/*.deb
       - uses: actions/upload-artifact@v4
         with:
-          name: ChessPilot-${{ matrix.platform }}-x64
-          path: ChessPilot-${{ matrix.platform }}-x64.*
+          name: HxEgine-${{ matrix.platform }}-x64
+          path: HxEgine-${{ matrix.platform }}-x64.*
           if-no-files-found: error
           retention-days: 7
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Windows'
         with:
-          name: ChessPilot-windows-x64-installer
+          name: HxEgine-windows-x64-installer
           path: app/build/windows/installer/*-setup.exe
           if-no-files-found: error
           compression-level: 0
@@ -312,17 +312,17 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Linux'
         with:
-          name: ChessPilot-linux-x64-portable
+          name: HxEgine-linux-x64-portable
           path: |
-            app/build/linux/installer/ChessPilot-*-linux-x86_64
-            app/build/linux/installer/ChessPilot-*-linux-x86_64.sha256
+            app/build/linux/installer/HxEgine-*-linux-x86_64
+            app/build/linux/installer/HxEgine-*-linux-x86_64.sha256
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Linux'
         with:
-          name: ChessPilot-linux-x64-packages
+          name: HxEgine-linux-x64-packages
           path: |
             app/build/linux/installer/*.AppImage
             app/build/linux/installer/*.AppImage.sha256
@@ -335,7 +335,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Linux'
         with:
-          name: ChessPilot-linux-x64-installer
+          name: HxEgine-linux-x64-installer
           path: |
             app/build/linux/installer/*-setup.run
             app/build/linux/installer/*-setup.run.sha256

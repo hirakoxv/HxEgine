@@ -1,5 +1,5 @@
 //! Persistent Stockfish UCI service.
-use chesspilot_core::{
+use hxegine_core::{
     board::fen_to_list,
     fen::{is_two_square_king_move, rook_move},
     notation::Move,
@@ -586,7 +586,7 @@ fn validate_fen(fen: &str) -> io::Result<()> {
         return Err(invalid("Invalid FEN side/castling fields"));
     }
     if fields[3] != "-"
-        && (chesspilot_core::board::algebraic_to_index(fields[3]).is_err()
+        && (hxegine_core::board::algebraic_to_index(fields[3]).is_err()
             || !matches!(fields[3].as_bytes().get(1), Some(b'3' | b'6')))
     {
         return Err(invalid("Invalid en-passant square"));

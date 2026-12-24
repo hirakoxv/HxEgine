@@ -1,5 +1,5 @@
-use chesspilot_core::{board::Point, config::MoveMode};
-use chesspilot_runtime::{
+use hxegine_core::{board::Point, config::MoveMode};
+use hxegine_runtime::{
     android::{rgba_frame, Bridge},
     controller::Automation,
     desktop::{input::InputError, Capture},
@@ -253,7 +253,7 @@ fn replacing_capture_during_dispatch_reports_uncertain_and_ignores_old_callback(
 }
 #[test]
 fn overlay_is_masked_and_a_covered_board_is_rejected() {
-    use chesspilot_core::board::BoardGeometry;
+    use hxegine_core::board::BoardGeometry;
     let (bridge, epoch) = ready();
     bridge.overlay(epoch, Some([-5, 0, 10, 10])).unwrap();
     bridge
@@ -335,7 +335,7 @@ fn moving_controls_away_still_requires_a_new_observation_before_input() {
         Err(InputError::NotDispatched(_))
     ));
     capture.capture().unwrap();
-    let geometry = chesspilot_core::board::BoardGeometry::new(20., 20., 5.).unwrap();
+    let geometry = hxegine_core::board::BoardGeometry::new(20., 20., 5.).unwrap();
     assert!(capture.validate_board(geometry).is_ok());
     bridge.overlay(epoch, Some([80, 80, 90, 90])).unwrap();
     assert!(capture.validate_board(geometry).is_err());

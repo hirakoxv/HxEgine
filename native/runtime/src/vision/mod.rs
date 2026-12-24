@@ -1,7 +1,7 @@
 //! Board detection over packed RGB capture frames.
 mod onnx;
 mod preprocess;
-use chesspilot_core::{
+use hxegine_core::{
     config::BOARD_DETECTION_CONFIDENCE,
     detection::{get_fen_from_position, Detection, CHESSBOARD_CLASS_ID},
     Color,

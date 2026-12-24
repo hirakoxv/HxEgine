@@ -1,4 +1,4 @@
-use chesspilot_runtime::{cpu::CpuInfo, desktop::helper, installer::*};
+use hxegine_runtime::{cpu::CpuInfo, desktop::helper, installer::*};
 use serde_json::{json, Value};
 use std::{
     collections::BTreeSet,
@@ -13,7 +13,7 @@ struct Temp(PathBuf);
 impl Temp {
     fn new() -> Self {
         let path = std::env::temp_dir().join(format!(
-            "chesspilot-install-{}-{}",
+            "hxegine-install-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
@@ -276,12 +276,9 @@ fn system_tar_reads_only_the_named_member_without_unpacking_paths() {
     );
 }
 #[test]
-#[ignore = "Requires CHESSPILOT_DOWNLOAD_TEST=1; downloads an official CPU-selected engine into an isolated temporary directory"]
+#[ignore = "Requires HXEGINE_DOWNLOAD_TEST=1; downloads an official CPU-selected engine into an isolated temporary directory"]
 fn real_https_download_and_cpu_install_pass_uci() {
-    assert_eq!(
-        std::env::var("CHESSPILOT_DOWNLOAD_TEST").as_deref(),
-        Ok("1")
-    );
+    assert_eq!(std::env::var("HXEGINE_DOWNLOAD_TEST").as_deref(), Ok("1"));
     let temp = Temp::new();
     let mut stages = Vec::new();
     let target = install_stockfish(&temp.0, &AtomicBool::new(false), |p| stages.push(p)).unwrap();
@@ -298,8 +295,8 @@ fn real_https_download_and_cpu_install_pass_uci() {
 #[test]
 #[cfg(target_os = "linux")]
 fn portable_startup_reuses_stockfish_outside_the_extracted_bundle() {
-    if std::env::var_os("CHESSPILOT_PORTABLE_TEST_CHILD").is_some() {
-        let directory = PathBuf::from(std::env::var_os("CHESSPILOT_ENGINE_HOME").unwrap());
+    if std::env::var_os("HXEGINE_PORTABLE_TEST_CHILD").is_some() {
+        let directory = PathBuf::from(std::env::var_os("HXEGINE_ENGINE_HOME").unwrap());
         let mut progress = Vec::new();
         let engine = ensure_stockfish(&AtomicBool::new(false), |p| progress.push(p)).unwrap();
         assert_eq!(engine, directory.join("stockfish"));
@@ -316,8 +313,8 @@ fn portable_startup_reuses_stockfish_outside_the_extracted_bundle() {
             "--exact",
             "portable_startup_reuses_stockfish_outside_the_extracted_bundle",
         ])
-        .env("CHESSPILOT_PORTABLE_TEST_CHILD", "1")
-        .env("CHESSPILOT_ENGINE_HOME", &profile)
+        .env("HXEGINE_PORTABLE_TEST_CHILD", "1")
+        .env("HXEGINE_ENGINE_HOME", &profile)
         .status()
         .unwrap();
     assert!(status.success());
@@ -341,13 +338,10 @@ fn an_unwritable_app_destination_fails_before_contacting_the_release_server() {
 }
 
 #[test]
-#[ignore = "Requires CHESSPILOT_DOWNLOAD_TEST=1; relocates this test executable and downloads an official engine beside it"]
+#[ignore = "Requires HXEGINE_DOWNLOAD_TEST=1; relocates this test executable and downloads an official engine beside it"]
 fn default_startup_installs_in_the_app_folder_and_reuses_it_on_the_next_launch_check() {
-    assert_eq!(
-        std::env::var("CHESSPILOT_DOWNLOAD_TEST").as_deref(),
-        Ok("1")
-    );
-    if std::env::var("CHESSPILOT_INSTALL_CHILD").as_deref() == Ok("1") {
+    assert_eq!(std::env::var("HXEGINE_DOWNLOAD_TEST").as_deref(), Ok("1"));
+    if std::env::var("HXEGINE_INSTALL_CHILD").as_deref() == Ok("1") {
         let exe = std::env::current_exe().unwrap();
         let folder = exe.parent().unwrap();
         let mut progress = Vec::new();
@@ -385,8 +379,8 @@ fn default_startup_installs_in_the_app_folder_and_reuses_it_on_the_next_launch_c
             "--exact",
             "default_startup_installs_in_the_app_folder_and_reuses_it_on_the_next_launch_check",
         ])
-        .env("CHESSPILOT_INSTALL_CHILD", "1")
-        .env("CHESSPILOT_DATA_HOME", temp.0.join("unrelated-profile"));
+        .env("HXEGINE_INSTALL_CHILD", "1")
+        .env("HXEGINE_DATA_HOME", temp.0.join("unrelated-profile"));
     helper::run(
         child,
         Duration::from_secs(180),

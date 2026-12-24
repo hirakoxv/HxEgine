@@ -1,4 +1,4 @@
-package io.github.otakuweber.chesspilot
+package io.github.otakuweber.hxegine
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
@@ -39,7 +39,7 @@ class PhoneOverlay(private val service: AccessibilityService) {
     private var bubble: ImageButton? = null
     private val bubbleLogo by lazy {
         // Decode the 1024 px app logo once at a size appropriate for the small control.
-        BitmapDrawable(service.resources,BitmapFactory.decodeResource(service.resources,R.drawable.chesspilot_logo,
+        BitmapDrawable(service.resources,BitmapFactory.decodeResource(service.resources,R.drawable.hxegine_logo,
             BitmapFactory.Options().apply {inSampleSize=4}))
     }
     private val stopIcon by lazy {service.getDrawable(R.drawable.ic_overlay_stop)}
@@ -51,7 +51,7 @@ class PhoneOverlay(private val service: AccessibilityService) {
     private var stop: Button? = null
     private val root = LinearLayout(service).apply {
         orientation = LinearLayout.VERTICAL
-        background = GradientDrawable().apply { setColor(Color.rgb(38, 43, 40)); setStroke(dp(1), Color.rgb(67, 91, 73)) }
+        background = GradientDrawable().apply { setColor(Color.rgb(33, 22, 23)); setStroke(dp(1), Color.rgb(74, 45, 47)) }
         clipToOutline = true
         elevation = 0f
     }
@@ -167,16 +167,16 @@ class PhoneOverlay(private val service: AccessibilityService) {
         minimumWidth=dp(48);minimumHeight=dp(48)
         setPadding(dp(4),0,dp(4),0)
         setTextColor(ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled),intArrayOf()),
-            intArrayOf(Color.rgb(117,128,121),Color.WHITE)))
+            intArrayOf(Color.rgb(160,136,132),Color.WHITE)))
         background=RippleDrawable(ColorStateList.valueOf(0x28FFFFFF),GradientDrawable().apply {
             setColor(Color.WHITE);cornerRadius=dp(10).toFloat()
         },null)
-        backgroundTintList=buttonTint(Color.rgb(54,73,59),Color.rgb(61,123,70))
+        backgroundTintList=buttonTint(Color.rgb(52,34,35),Color.rgb(201,74,64))
         setOnClickListener { action() }
     }
     private fun buttonTint(normal: Int, active: Int=normal) = ColorStateList(
         arrayOf(intArrayOf(-android.R.attr.state_enabled),intArrayOf(android.R.attr.state_activated),intArrayOf()),
-        intArrayOf(Color.rgb(47,54,49),active,normal)
+        intArrayOf(Color.rgb(42,27,28),active,normal)
     )
     private fun command(name: String, values: JSONObject=JSONObject()) {
         try { state=PilotRuntime.command(name,values).getJSONObject("state");update(state) }
@@ -220,20 +220,20 @@ class PhoneOverlay(private val service: AccessibilityService) {
         root.setPadding(dp(6),dp(2),dp(6),dp(6))
         val largeText=service.resources.configuration.fontScale>1.3f
         root.addView(createHeader(largeText))
-        root.addView(View(service).apply {setBackgroundColor(Color.rgb(63,76,66))},
+        root.addView(View(service).apply {setBackgroundColor(Color.rgb(74,45,47))},
             LinearLayout.LayoutParams(-1,dp(1)).apply {topMargin=dp(2);bottomMargin=dp(4)})
         root.addView(createControls(largeText))
     }
     private fun createHeader(largeText: Boolean): LinearLayout {
         val header=LinearLayout(service)
         val metadata=TextView(service).apply {
-            textSize=12f;setTextColor(Color.rgb(209,219,212));maxLines=if(largeText)2 else 1;ellipsize=TextUtils.TruncateAt.END
+            textSize=12f;setTextColor(Color.rgb(246,234,231));maxLines=if(largeText)2 else 1;ellipsize=TextUtils.TruncateAt.END
             setTypeface(null,Typeface.BOLD);setPadding(dp(2),0,0,0)
-            gravity=Gravity.CENTER_VERTICAL;contentDescription="Drag controls or tap to open ChessPilot"
+            gravity=Gravity.CENTER_VERTICAL;contentDescription="Drag controls or tap to open HxEgine"
         }
         identity=metadata;draggable(metadata) { openApp() }
         val status=TextView(service).apply {
-            textSize=12f;setTextColor(Color.rgb(171,192,177));maxLines=if(largeText)2 else 1;ellipsize=TextUtils.TruncateAt.END
+            textSize=12f;setTextColor(Color.rgb(205,182,178));maxLines=if(largeText)2 else 1;ellipsize=TextUtils.TruncateAt.END
             minHeight=dp(20);setPadding(dp(2),0,dp(2),0)
             contentDescription="Drag controls or tap for status details"
         }
@@ -259,13 +259,13 @@ class PhoneOverlay(private val service: AccessibilityService) {
             orientation=if(largeText)LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
         }
         play=button("Play","Play next move") {command("play")}.apply {
-            backgroundTintList=buttonTint(Color.rgb(61,123,70))
+            backgroundTintList=buttonTint(Color.rgb(201,74,64))
         }
         auto=button("Auto","Toggle automatic moves") {command("set_auto",JSONObject().put("enabled",!state.optBoolean("auto_mode")))}
-        stop=button("Stop","Stop ChessPilot") {command("stop")}.apply {backgroundTintList=buttonTint(Color.rgb(132,56,53))}
-        val exit=button("×","Stop sharing and exit ChessPilot") {PilotRuntime.exit(service)}.apply {
+        stop=button("Stop","Stop HxEgine") {command("stop")}.apply {backgroundTintList=buttonTint(Color.rgb(142,48,42))}
+        val exit=button("×","Stop sharing and exit HxEgine") {PilotRuntime.exit(service)}.apply {
             textSize=22f;setTypeface(null,Typeface.NORMAL);setTextColor(Color.rgb(255,180,171))
-            backgroundTintList=buttonTint(Color.rgb(63,49,49))
+            backgroundTintList=buttonTint(Color.rgb(58,35,36))
         }
         for((index,control) in listOf(play,auto,stop,exit).withIndex()) {
             val size=if(controls.orientation==LinearLayout.HORIZONTAL)LinearLayout.LayoutParams(0,dp(48),1f) else LinearLayout.LayoutParams(-1,dp(48))
@@ -284,7 +284,7 @@ class PhoneOverlay(private val service: AccessibilityService) {
         identity?.text=if(state.optString("engine")=="maia")"Maia ${state.optInt("rating",1500)}" else "Depth ${state.optInt("depth",10)}"
         updateSide(busy)
         title?.text=statusText(busy)
-        title?.setTextColor(if(!state.isNull("error"))Color.rgb(255,180,171) else Color.rgb(171,192,177))
+        title?.setTextColor(if(!state.isNull("error"))Color.rgb(255,180,171) else Color.rgb(205,182,178))
         updateControls(busy)
     }
     private fun hasColor() = state.optString("color") in listOf("w","b") || state.optBoolean("auto_color")
@@ -302,10 +302,10 @@ class PhoneOverlay(private val service: AccessibilityService) {
         val automatic=state.optBoolean("auto_color")
         side?.apply {
             text=when(color){"w"->"W";"b"->"B";else->if(automatic)"Auto" else "W/B"}
-            // White and Black look like the pieces; Auto keeps the green of the other buttons.
-            val (fill,ink)=when(color){"w"->Color.rgb(236,236,228) to Color.rgb(30,30,30);"b"->Color.rgb(20,20,20) to Color.WHITE;else->Color.rgb(54,73,59) to Color.WHITE}
+            // White and Black look like the pieces; Auto uses the primary accent.
+            val (fill,ink)=when(color){"w"->Color.rgb(236,236,228) to Color.rgb(30,30,30);"b"->Color.rgb(20,20,20) to Color.WHITE;else->Color.rgb(201,74,64) to Color.WHITE}
             backgroundTintList=buttonTint(fill)
-            setTextColor(ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled),intArrayOf()),intArrayOf(Color.rgb(117,128,121),ink)))
+            setTextColor(ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled),intArrayOf()),intArrayOf(Color.rgb(160,136,132),ink)))
             // Changing sides mid-move would stop it, so only between moves.
             isEnabled=!busy && !state.optBoolean("auto_mode")
             val name=when(color){"w"->"White";"b"->"Black";else->"not chosen"}
@@ -315,8 +315,8 @@ class PhoneOverlay(private val service: AccessibilityService) {
     private fun updateBubble(busy: Boolean) {
         bubble?.apply {
             setImageDrawable(if(busy)stopIcon else bubbleLogo)
-            contentDescription=if(busy)"Stop ChessPilot" else "Expand ChessPilot controls"
-            backgroundTintList=buttonTint(if(busy)Color.rgb(132,56,53) else Color.rgb(54,90,61))
+            contentDescription=if(busy)"Stop HxEgine" else "Expand HxEgine controls"
+            backgroundTintList=buttonTint(if(busy)Color.rgb(142,48,42) else Color.rgb(201,74,64))
         }
     }
     private fun statusText(busy: Boolean) = when {

@@ -1,10 +1,10 @@
-package io.github.otakuweber.chesspilot
+package io.github.otakuweber.hxegine
 
 import java.nio.ByteBuffer
 
 /** IDs cross JNI, never callback-owned pointers or Android objects. */
 object PlatformBridge {
-    init { System.loadLibrary("chesspilot_runtime") }
+    init { System.loadLibrary("hxegine_runtime") }
     external fun request(json: String): String
     external fun beginCapture(width: Int, height: Int): Long
     external fun frame(epoch: Long, buffer: ByteBuffer, width: Int, height: Int,

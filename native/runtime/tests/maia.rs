@@ -1,4 +1,4 @@
-use chesspilot_runtime::{
+use hxegine_runtime::{
     engine::Score,
     human::{after_our_move, in_opening, is_blunder, rating_label, value},
     maia::{self, encode, legal_odds, mirror_move, rating_category, sample},
@@ -122,7 +122,7 @@ fn blunder_check_scores_from_the_movers_side() {
 
 #[test]
 fn only_a_complete_matching_download_is_installed() {
-    let dir = std::env::temp_dir().join(format!("chesspilot-maia-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("hxegine-maia-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let target = dir.join(maia::MODEL_FILE);
@@ -138,15 +138,15 @@ fn only_a_complete_matching_download_is_installed() {
 }
 
 /// The converted model must pick the same favourite move as the original PyTorch model and
-/// give nearly the same odds. CI sets CHESSPILOT_MAIA_MODEL and CHESSPILOT_ORT.
+/// give nearly the same odds. CI sets HXEGINE_MAIA_MODEL and HXEGINE_ORT.
 #[test]
-#[ignore = "Requires CHESSPILOT_MAIA_MODEL and CHESSPILOT_ORT"]
+#[ignore = "Requires HXEGINE_MAIA_MODEL and HXEGINE_ORT"]
 fn converted_model_matches_reference_predictions() {
-    let model = PathBuf::from(std::env::var_os("CHESSPILOT_MAIA_MODEL").unwrap());
-    let runtime = PathBuf::from(std::env::var_os("CHESSPILOT_ORT").unwrap());
+    let model = PathBuf::from(std::env::var_os("HXEGINE_MAIA_MODEL").unwrap());
+    let runtime = PathBuf::from(std::env::var_os("HXEGINE_ORT").unwrap());
     assert_eq!(maia::sha256_file(&model).unwrap(), maia::MODEL_SHA256);
     // An installed copy is reused without re-hashing, yet any change is still caught.
-    let dir = std::env::temp_dir().join(format!("chesspilot-maia-cache-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("hxegine-maia-cache-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let copy = dir.join(maia::MODEL_FILE);
@@ -192,9 +192,9 @@ fn converted_model_matches_reference_predictions() {
 
 /// Human mode end to end: real Stockfish and the converted model. CI sets the paths.
 #[test]
-#[ignore = "Requires CHESSPILOT_MAIA_MODEL and CHESSPILOT_ORT; downloads Stockfish unless CHESSPILOT_STOCKFISH is set"]
+#[ignore = "Requires HXEGINE_MAIA_MODEL and HXEGINE_ORT; downloads Stockfish unless HXEGINE_STOCKFISH is set"]
 fn human_player_picks_varied_legal_moves_and_handles_game_over() {
-    use chesspilot_runtime::{
+    use hxegine_runtime::{
         controller::Analyzer,
         engine::{EngineService, Timeouts},
         human::HumanPlayer,
@@ -203,12 +203,12 @@ fn human_player_picks_varied_legal_moves_and_handles_game_over() {
     let path = |name| PathBuf::from(std::env::var_os(name).unwrap());
     let cancelled = AtomicBool::new(false);
     // CI installs an official Stockfish the way the app does when none is given.
-    let temp = std::env::temp_dir().join(format!("chesspilot-maia-sf-{}", std::process::id()));
-    let stockfish = match std::env::var_os("CHESSPILOT_STOCKFISH") {
+    let temp = std::env::temp_dir().join(format!("hxegine-maia-sf-{}", std::process::id()));
+    let stockfish = match std::env::var_os("HXEGINE_STOCKFISH") {
         Some(path) => PathBuf::from(path),
         None => {
             std::fs::create_dir_all(&temp).unwrap();
-            chesspilot_runtime::installer::install_stockfish(&temp, &cancelled, |_| {}).unwrap()
+            hxegine_runtime::installer::install_stockfish(&temp, &cancelled, |_| {}).unwrap()
         }
     };
     let mut engine = EngineService::new(
@@ -218,7 +218,7 @@ fn human_player_picks_varied_legal_moves_and_handles_game_over() {
     )
     .unwrap();
     let mut model =
-        maia::MaiaModel::load(&path("CHESSPILOT_MAIA_MODEL"), &path("CHESSPILOT_ORT")).unwrap();
+        maia::MaiaModel::load(&path("HXEGINE_MAIA_MODEL"), &path("HXEGINE_ORT")).unwrap();
     let cancelled = AtomicBool::new(false);
     let mut notes = Vec::new();
     let mut report = |note: String| notes.push(note);

@@ -58,7 +58,7 @@ Stockfish 19, GPL-3.0-or-later; Android executables built without source changes
 Exact source archive: $url
 SHA256: 4fc20699a5ecf7883b036ce180020f5e57979623ad719fd2a52839209521581b
 Source commit: https://github.com/official-stockfish/Stockfish/tree/$revision
-Build recipe: tool/stockfish/CMakeLists.txt and prepare_android.ps1 in the corresponding ChessPilot source.
+Build recipe: tool/stockfish/CMakeLists.txt and prepare_android.ps1 in the corresponding HxEgine source.
 Network: https://github.com/official-stockfish/networks; SHA256 1a298aa575a085434d29027978dc36867fe9c5bcea9376654b7a8eba1e52dfc2.
 "@ | Set-Content -LiteralPath "$assets/licenses/Stockfish-SOURCE.txt" -Encoding utf8
 Write-Output "Android engines prepared at $assets for $($Abis -join ', ')"

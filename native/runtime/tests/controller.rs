@@ -1,10 +1,10 @@
-use chesspilot_core::{
+use hxegine_core::{
     board::{BoardGeometry, Point},
     config::{MoveMode, Settings},
     detection::{DetectedBoard, Detection},
     Color,
 };
-use chesspilot_runtime::{
+use hxegine_runtime::{
     controller::{
         self, Analyzer, AutoRequest, Automation, BoardSource, History, KnownPosition, PlayError,
         Progress,

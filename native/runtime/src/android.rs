@@ -4,7 +4,7 @@ use crate::{
     desktop::{input::InputError, Capture, CapturedFrame},
     vision::RgbFrame,
 };
-use chesspilot_core::{
+use hxegine_core::{
     board::{BoardGeometry, Point},
     config::MoveMode,
 };
@@ -253,7 +253,7 @@ impl Bridge {
             return Err("Android capture generation changed".into());
         }
         if !s.input {
-            return Err("Enable ChessPilot's accessibility service".into());
+            return Err("Enable HxEgine's accessibility service".into());
         }
         s.size.ok_or_else(|| {
             s.error

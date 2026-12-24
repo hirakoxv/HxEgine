@@ -326,7 +326,7 @@ fn curl(url: &str) -> Result<Command, String> {
         "--speed-time",
         "30",
         "--user-agent",
-        "ChessPilot-native/0.1",
+        "HxEgine-native/0.1",
         "--url",
         url,
     ]);
@@ -507,7 +507,7 @@ pub fn ensure_stockfish(
     let dirs = resources::native_asset_directories().map_err(|e| e.to_string())?;
     let parent = dirs.first().ok_or("Missing application directory")?;
     let configured = if cfg!(target_os = "linux") {
-        std::env::var_os("CHESSPILOT_ENGINE_HOME").map(PathBuf::from)
+        std::env::var_os("HXEGINE_ENGINE_HOME").map(PathBuf::from)
     } else if cfg!(target_os = "macos") {
         // The signed app bundle stays read-only; the engine lives in Application Support.
         Some(
@@ -547,7 +547,7 @@ pub fn install_stockfish(
     check_cancel(cancelled)?;
     let stage = Stage::new(parent).map_err(|error| {
         format!(
-        "Cannot save Stockfish in {}: {error}. Move ChessPilot to a writable folder and try again.",
+        "Cannot save Stockfish in {}: {error}. Move HxEgine to a writable folder and try again.",
         parent.display())
     })?;
     progress(json!({"stage":"Fetching Stockfish release metadata","downloaded":0}));

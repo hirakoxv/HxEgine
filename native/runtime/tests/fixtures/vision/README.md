@@ -6,10 +6,10 @@ The model is `assets/models/chess_detection.onnx`, with its tracked SHA-256 mani
 
 Preprocessing tests construct deterministic RGB patterns and compare the complete float32 tensors. Scene cases cover normal inference, small-board recovery and an unreadable board; coordinate/FEN results and all class mappings are checked. Normal detection confidence is 0.5; refinement is bounded.
 
-Set `CHESSPILOT_MODEL` and `CHESSPILOT_ORT` for the real inference check:
+Set `HXEGINE_MODEL` and `HXEGINE_ORT` for the real inference check:
 
 ```sh
 cargo test --manifest-path native/Cargo.toml --release --locked --test vision actual_onnx_inference_and_zoom_search_match_reference -- --ignored
 ```
 
-An optional private-image comparison accepts an externally generated `CHESSPILOT_PARITY_REPORT`, with the same model/runtime variables. Its test is `actual_reported_image_matches_reference`. Reference generation is separate from this repository and is not a build requirement. Do not commit private screenshots or generated reports.
+An optional private-image comparison accepts an externally generated `HXEGINE_PARITY_REPORT`, with the same model/runtime variables. Its test is `actual_reported_image_matches_reference`. Reference generation is separate from this repository and is not a build requirement. Do not commit private screenshots or generated reports.

@@ -6,7 +6,7 @@ $ErrorActionPreference = 'Stop'
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $work = Join-Path $repo ('native/target/windows-installer-smoke/' + [guid]::NewGuid().ToString('N'))
 $install = Join-Path $work 'installed app'
-$registry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\io.github.otakuweber.chesspilot.installer-test_is1'
+$registry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\io.github.otakuweber.hxegine.installer-test_is1'
 if (Test-Path -LiteralPath $registry) { throw 'An earlier installer-test registration exists; remove that test installation first.' }
 New-Item -ItemType Directory -Force -Path $work | Out-Null
 $builder = @{ BundleDir = $BundleDir; OutputDir = (Join-Path $work 'packages with spaces'); TestPackage = $true }
@@ -18,14 +18,14 @@ function Invoke-Setup([string]$Path, [string[]]$Arguments) {
     $process = Start-Process -FilePath $Path -ArgumentList $Arguments -WindowStyle Hidden -PassThru -Wait
     if ($process.ExitCode -ne 0) { throw "Installer process failed: $($process.ExitCode). See $work." }
     # A scripted silent install must never start the app; only in-app updates pass /relaunch=1.
-    $started = @(Get-Process chesspilot -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($install) })
+    $started = @(Get-Process hxegine -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($install) })
     if ($started.Count -ne 0) {
         $started | Stop-Process -Force
-        throw 'A silent install started ChessPilot.'
+        throw 'A silent install started HxEgine.'
     }
 }
 $installArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/TASKS=""', "/DIR=`"$install`"")
-$shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'ChessPilot Installer Test/ChessPilot.lnk'
+$shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'HxEgine Installer Test/HxEgine.lnk'
 $installed = $false
 try {
     Invoke-Setup $setup[0].FullName ($installArgs + "/LOG=`"$(Join-Path $work 'first-install.log')`"")
@@ -35,11 +35,11 @@ try {
     $shell = New-Object -ComObject WScript.Shell
     try {
         $link = $shell.CreateShortcut($shortcut)
-        if ($link.TargetPath -ne (Join-Path $install 'chesspilot.exe')) { throw 'Incorrect shortcut target.' }
+        if ($link.TargetPath -ne (Join-Path $install 'hxegine.exe')) { throw 'Incorrect shortcut target.' }
     } finally { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($shell) }
     $bundle = [IO.Path]::GetFullPath($BundleDir).TrimEnd('\', '/')
     $payloadFiles = @(Get-ChildItem -LiteralPath $bundle -File | Where-Object { $_.Extension -eq '.dll' })
-    foreach ($name in @('chesspilot.exe', 'chess_detection.onnx', 'ChessPilot-LICENSE.txt')) {
+    foreach ($name in @('hxegine.exe', 'chess_detection.onnx', 'HxEgine-LICENSE.txt')) {
         $payloadFiles += Get-Item -LiteralPath (Join-Path $bundle $name)
     }
     if (Test-Path -LiteralPath (Join-Path $bundle 'native_assets.json')) {
@@ -70,7 +70,7 @@ try {
     Invoke-Setup (Join-Path $install 'unins000.exe') @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$(Join-Path $work 'uninstall.log')`"")
     $installed = $false
     if ((Test-Path -LiteralPath $registry) -or (Test-Path -LiteralPath $shortcut)) { throw 'Uninstall left its registration or shortcut.' }
-    foreach ($name in @('chesspilot.exe', 'chesspilot_runtime.dll', 'chess_detection.onnx')) {
+    foreach ($name in @('hxegine.exe', 'hxegine_runtime.dll', 'chess_detection.onnx')) {
         if (Test-Path -LiteralPath (Join-Path $install $name)) { throw "Uninstall left packaged payload: $name" }
     }
     foreach ($name in $userFiles) {

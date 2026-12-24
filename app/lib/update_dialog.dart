@@ -1,7 +1,9 @@
 import 'dart:io';
+import 'dart:ui' show FontFeature;
 
 import 'package:flutter/material.dart';
 
+import 'app_theme.dart';
 import 'pilot_controller.dart';
 import 'update_check.dart';
 
@@ -54,7 +56,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
       }
       if (widget.controller.isAndroid) {
         // The browser downloads the APK over HTTPS from GitHub; tapping it installs the
-        // update over this app. See MainActivity for why ChessPilot doesn't install it.
+        // update over this app. See MainActivity for why HxEgine doesn't install it.
         await widget.controller.openReleasePage(asset!.url);
         if (mounted) Navigator.of(context).pop();
         return;
@@ -78,8 +80,8 @@ class _UpdateDialogState extends State<UpdateDialog> {
       }
       setState(() => stage = _Stage.installing);
       await widget.controller.installUpdate(file, asset!.sha256);
-      // The installer waits for ChessPilot to close, then reopens the new version.
-      // Never wait forever: the installer is already waiting for ChessPilot to exit.
+      // The installer waits for HxEgine to close, then reopens the new version.
+      // Never wait forever: the installer is already waiting for HxEgine to exit.
       await widget.controller
           .close()
           .timeout(const Duration(seconds: 5))
@@ -105,8 +107,8 @@ class _UpdateDialogState extends State<UpdateDialog> {
       ? 'Your browser will download it. Tap the download when it finishes to install it. Your settings stay.'
       : Platform.isMacOS
       // An ad-hoc signed app is a new app to macOS after each update.
-      ? 'ChessPilot will restart by itself in about a minute. macOS may ask you to allow it again. Your settings stay.'
-      : 'ChessPilot will restart by itself in about a minute. Your settings stay.';
+      ? 'HxEgine will restart by itself in about a minute. macOS may ask you to allow it again. Your settings stay.'
+      : 'HxEgine will restart by itself in about a minute. Your settings stay.';
 
   /// At most three one-line highlights; the full notes are one tap away.
   List<String> get highlights {
@@ -125,9 +127,16 @@ class _UpdateDialogState extends State<UpdateDialog> {
   Widget build(BuildContext context) {
     final busy = stage == _Stage.downloading || stage == _Stage.installing;
     final theme = Theme.of(context);
-    const green = Color(0xff81c784);
-    const muted = TextStyle(fontSize: 12, color: Colors.white60);
-    final error = TextStyle(fontSize: 12, color: theme.colorScheme.error);
+    const muted = TextStyle(
+      fontSize: 12,
+      color: HxPalette.textMuted,
+      height: 1.35,
+    );
+    final error = TextStyle(
+      fontSize: 12,
+      color: theme.colorScheme.error,
+      height: 1.35,
+    );
     final buttons = switch (stage) {
       _Stage.downloading => [
         TextButton(
@@ -170,7 +179,11 @@ class _UpdateDialogState extends State<UpdateDialog> {
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.system_update_alt, color: green, size: 22),
+                    const Icon(
+                      Icons.system_update_alt,
+                      color: HxPalette.accentSoft,
+                      size: 21,
+                    ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
@@ -178,6 +191,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
                         style: theme.textTheme.titleLarge?.copyWith(
                           fontSize: 19,
                           fontWeight: FontWeight.w600,
+                          color: HxPalette.text,
                         ),
                       ),
                     ),
@@ -186,7 +200,11 @@ class _UpdateDialogState extends State<UpdateDialog> {
                 const SizedBox(height: 4),
                 Text(
                   'Version ${update.version} · ${update.kind}',
-                  style: const TextStyle(fontSize: 12.5, color: green),
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: HxPalette.accentSoft,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
                 ),
                 const SizedBox(height: 14),
                 // Scrolls only when the screen is tiny or the text is very large.
@@ -224,7 +242,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
                                   child: Icon(
                                     Icons.circle,
                                     size: 5,
-                                    color: green,
+                                    color: HxPalette.accent,
                                   ),
                                 ),
                                 Expanded(
@@ -233,6 +251,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
                                     style: const TextStyle(
                                       fontSize: 13.5,
                                       height: 1.35,
+                                      color: HxPalette.text,
                                     ),
                                   ),
                                 ),
@@ -263,7 +282,11 @@ class _UpdateDialogState extends State<UpdateDialog> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       const SizedBox(height: 12),
-                      LinearProgressIndicator(value: progress),
+                      LinearProgressIndicator(
+                        value: progress,
+                        color: HxPalette.accent,
+                        backgroundColor: HxPalette.surfaceHigh,
+                      ),
                       const SizedBox(height: 6),
                       Text(
                         'Downloading… ${(progress * 100).round()}%'
@@ -276,10 +299,13 @@ class _UpdateDialogState extends State<UpdateDialog> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       SizedBox(height: 12),
-                      LinearProgressIndicator(),
+                      LinearProgressIndicator(
+                        color: HxPalette.accent,
+                        backgroundColor: HxPalette.surfaceHigh,
+                      ),
                       SizedBox(height: 6),
                       Text(
-                        'Installing… ChessPilot will restart in a moment.',
+                        'Installing… HxEgine will restart in a moment.',
                         style: muted,
                       ),
                     ],

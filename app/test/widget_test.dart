@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
+
 import 'dart:async';
 import 'dart:ui' show AppExitResponse;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:chesspilot/main.dart';
-import 'package:chesspilot/pilot_controller.dart';
-import 'package:chesspilot/desktop_platform.dart';
-import 'package:chesspilot/update_check.dart';
-import 'package:chesspilot/update_dialog.dart';
+import 'package:hxegine/main.dart';
+import 'package:hxegine/pilot_controller.dart';
+import 'package:hxegine/desktop_platform.dart';
+import 'package:hxegine/update_check.dart';
+import 'package:hxegine/update_dialog.dart';
+
 import 'dart:io';
 
 class ActionController extends PilotController {
@@ -24,7 +27,7 @@ class ActionController extends PilotController {
       'cpu_brand': 'Fixture CPU',
       'cpu_cores': 4,
     },
-    'log_path': '/fixture/chesspilot-native.log',
+    'log_path': '/fixture/hxegine-native.log',
     'write_error': null,
     'dropped_records': 0,
     'tail': 'Diagnostic fixture',
@@ -114,7 +117,7 @@ void main() {
       'status': 'Checkmate!',
       'analysis': {'best_move': 'b6b7'},
     });
-    await tester.pumpWidget(ChessPilotApp(controller: controller));
+    await tester.pumpWidget(HxEgineApp(controller: controller));
     expect(find.text('Checkmate!'), findsOneWidget);
     expect(find.textContaining('Move played: b6b7'), findsOneWidget);
     expect(find.text('Setup needs attention'), findsNothing);
@@ -163,9 +166,8 @@ void main() {
       controller.configure({'color': 'w'});
       controller.setupAttempted = true;
       controller.presentCapabilities(busy: false, canAuto: true);
-      controller.error =
-          'Engine error: info string CRITICAL ERROR: Unsupported position. King can be captured.';
-      await tester.pumpWidget(ChessPilotApp(controller: controller));
+      controller.error = 'Engine error: info string CRITICAL ERROR: Unsupported position. King can be captured.';
+      await tester.pumpWidget(HxEgineApp(controller: controller));
       expect(find.text('Check the board position'), findsOneWidget);
       expect(find.text('Setup needs attention'), findsNothing);
       expect(find.text('Try again'), findsNothing);
@@ -202,7 +204,7 @@ void main() {
         controller.dispose();
       });
       controller.configure({'depth': 19, 'delay': 0.7, 'mode': 'click'});
-      await tester.pumpWidget(ChessPilotApp(controller: controller));
+      await tester.pumpWidget(HxEgineApp(controller: controller));
       await tester.tap(find.text('White'));
       await tester.pump();
       expect(find.byTooltip('Back to the color screen (Esc)'), findsOneWidget);
@@ -239,7 +241,7 @@ void main() {
       addTearDown(
         () => messenger.setMockMethodCallHandler(DesktopPlatform.channel, null),
       );
-      await tester.pumpWidget(ChessPilotApp(controller: controller));
+      await tester.pumpWidget(HxEgineApp(controller: controller));
       await tester.tap(find.text('White'));
       controller.presentCapabilities(busy: false);
       await tester.pump();
@@ -270,7 +272,7 @@ void main() {
     (tester) async {
       final controller = ClosingController()
         ..initialize(initializeEngine: false);
-      await tester.pumpWidget(ChessPilotApp(controller: controller));
+      await tester.pumpWidget(HxEgineApp(controller: controller));
       AppExitResponse? response;
       final exit = WidgetsBinding.instance.handleRequestAppExit().then((value) {
         response = value;
@@ -300,7 +302,7 @@ void main() {
         await controller.close();
         controller.dispose();
       });
-      await tester.pumpWidget(ChessPilotApp(controller: controller));
+      await tester.pumpWidget(HxEgineApp(controller: controller));
       await tester.tap(find.byTooltip('Shortcuts'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Diagnostics / logs'));
@@ -325,7 +327,7 @@ void main() {
       controller.setupAttempted = true;
       controller.state!.addAll({'engine_ready': true, 'capture_ready': false});
       controller.error = 'Capture failed';
-      await tester.pumpWidget(ChessPilotApp(controller: controller));
+      await tester.pumpWidget(HxEgineApp(controller: controller));
       expect(find.text('Capture failed'), findsOneWidget);
       controller.error = null;
       controller.notifyListeners();
@@ -360,7 +362,7 @@ void main() {
         'total': 10000,
       },
     });
-    await tester.pumpWidget(ChessPilotApp(controller: controller));
+    await tester.pumpWidget(HxEgineApp(controller: controller));
     expect(find.text('Fixture CPU'), findsOneWidget);
     expect(find.text('2.0 MB/s'), findsOneWidget);
     expect(
@@ -389,7 +391,7 @@ void main() {
       await controller.close();
       controller.dispose();
     });
-    await tester.pumpWidget(ChessPilotApp(controller: controller));
+    await tester.pumpWidget(HxEgineApp(controller: controller));
     expect(find.text('Select Your Color:'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await tester.pump();
@@ -424,7 +426,7 @@ void main() {
       await controller.close();
       controller.dispose();
     });
-    await tester.pumpWidget(ChessPilotApp(controller: controller));
+    await tester.pumpWidget(HxEgineApp(controller: controller));
     for (final label in ['Auto', 'White', 'Black']) {
       expect(find.text(label), findsOneWidget);
     }
@@ -443,7 +445,7 @@ void main() {
       await controller.close();
       controller.dispose();
     });
-    await tester.pumpWidget(ChessPilotApp(controller: controller));
+    await tester.pumpWidget(HxEgineApp(controller: controller));
     // A is only Auto play; it never picks a color.
     await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
     await tester.pump();
@@ -480,7 +482,7 @@ void main() {
         await controller.close();
         controller.dispose();
       });
-      await tester.pumpWidget(ChessPilotApp(controller: controller));
+      await tester.pumpWidget(HxEgineApp(controller: controller));
       await tester.tap(find.text('White'));
       controller.presentCapabilities(busy: false, canAuto: true);
       await tester.pump();
@@ -515,7 +517,7 @@ void main() {
         await controller.close();
         controller.dispose();
       });
-      await tester.pumpWidget(ChessPilotApp(controller: controller));
+      await tester.pumpWidget(HxEgineApp(controller: controller));
       await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
       await tester.pump();
@@ -571,7 +573,7 @@ void main() {
       await controller.close();
       controller.dispose();
     });
-    await tester.pumpWidget(ChessPilotApp(controller: controller));
+    await tester.pumpWidget(HxEgineApp(controller: controller));
     expect(find.text('Stockfish Depth:'), findsOneWidget);
     await tester.tap(find.text('Maia'));
     await tester.pump();

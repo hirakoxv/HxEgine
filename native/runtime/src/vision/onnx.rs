@@ -1,5 +1,5 @@
 use super::{decode_boxes, preprocess_image, Predictor, RgbFrame};
-use chesspilot_core::detection::Detection;
+use hxegine_core::detection::Detection;
 use ort::{
     session::Session,
     tensor::TensorElementType,
@@ -34,7 +34,7 @@ pub fn ensure_onnx_runtime(runtime: &Path) -> Result<(), String> {
     // The binding may panic when loading an incompatible dynamic library.
     std::panic::catch_unwind(|| {
         ort::init_from(runtime.to_string_lossy())
-            .with_name("ChessPilot")
+            .with_name("HxEgine")
             .commit()
             .map_err(|e| e.to_string())
     })

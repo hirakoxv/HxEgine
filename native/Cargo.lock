@@ -36,14 +36,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
-name = "chesspilot-core"
+name = "hxegine-core"
 version = "3.4.0"
 
 [[package]]
-name = "chesspilot-runtime"
+name = "hxegine-runtime"
 version = "3.4.0"
 dependencies = [
- "chesspilot-core",
+ "hxegine-core",
  "jni",
  "libc",
  "log",

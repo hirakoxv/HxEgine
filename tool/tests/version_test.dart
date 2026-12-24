@@ -21,19 +21,19 @@ void main() {
     }
     assert(rejected, invalid);
   }
-  final root = Directory.systemTemp.createTempSync('chesspilot-version-');
+  final root = Directory.systemTemp.createTempSync('hxegine-version-');
   var cleanupRefused = false;
   try {
     File('${root.path}/app/pubspec.yaml')
       ..parent.createSync()
-      ..writeAsStringSync('name: chesspilot\nversion: 1.2.3+4\n');
+      ..writeAsStringSync('name: hxegine\nversion: 1.2.3+4\n');
     File('${root.path}/native/Cargo.toml')
       ..parent.createSync()
       ..writeAsStringSync(
         '[workspace]\nmembers = ["core", "runtime"]\n[workspace.package]\nversion = "1.2.3"\n',
       );
     File('${root.path}/native/Cargo.lock').writeAsStringSync(
-      '[[package]]\nname = "chesspilot-core"\nversion = "1.2.3"\n\n[[package]]\nname = "chesspilot-runtime"\nversion = "1.2.3"\n\n[[package]]\nname = "dependency"\nversion = "9.9.9"\n',
+      '[[package]]\nname = "hxegine-core"\nversion = "1.2.3"\n\n[[package]]\nname = "hxegine-runtime"\nversion = "1.2.3"\n\n[[package]]\nname = "dependency"\nversion = "9.9.9"\n',
     );
     File('${root.path}/app/lib/update_check.dart')
       ..parent.createSync()

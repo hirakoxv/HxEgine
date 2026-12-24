@@ -1,10 +1,10 @@
-use chesspilot_core::{
+use hxegine_core::{
     board::{BoardGeometry, Point},
     config::MoveMode,
     detection::Detection,
     Color,
 };
-use chesspilot_runtime::{
+use hxegine_runtime::{
     desktop::{
         input::{mac_move, mac_tap, windows_move, windows_tap, InputError, PixelPoint, Pointer},
         observe, Capture, CaptureBounds, CapturedFrame,
@@ -18,7 +18,7 @@ use std::{
 
 #[test]
 fn return_targets_require_a_nonzero_native_window_and_integer_client_pixels() {
-    use chesspilot_runtime::desktop::return_target::ReturnTarget;
+    use hxegine_runtime::desktop::return_target::ReturnTarget;
     use serde_json::json;
     let valid = json!({"window":123,"x":10,"y":20});
     let target = ReturnTarget::parse(&valid).unwrap();
@@ -40,7 +40,7 @@ fn return_targets_require_a_nonzero_native_window_and_integer_client_pixels() {
 
 #[test]
 fn humanize_preserves_offsets_and_stays_inside_small_square_targets() {
-    use chesspilot_runtime::desktop::input::offset_point;
+    use hxegine_runtime::desktop::input::offset_point;
     let center = Point { x: 50., y: 50. };
     for (size, limit, bound) in [
         (80., 16., 16.),
@@ -66,7 +66,7 @@ fn humanize_preserves_offsets_and_stays_inside_small_square_targets() {
     assert!(offset_point(center, 80., 16., [f64::NAN, 0.]).is_err());
     assert!(offset_point(center, 0., 16., [0., 0.]).is_err());
     for _ in 0..100 {
-        assert!((0. ..1.).contains(&chesspilot_runtime::desktop::input::random_unit()));
+        assert!((0. ..1.).contains(&hxegine_runtime::desktop::input::random_unit()));
     }
 }
 

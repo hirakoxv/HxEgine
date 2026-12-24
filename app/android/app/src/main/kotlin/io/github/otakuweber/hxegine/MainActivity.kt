@@ -1,4 +1,4 @@
-package io.github.otakuweber.chesspilot
+package io.github.otakuweber.hxegine
 
 import android.app.Activity
 import android.content.Intent
@@ -19,7 +19,7 @@ class MainActivity : FlutterActivity() {
     override fun onPause() { PilotRuntime.dashboard(false);super.onPause() }
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
-        MethodChannel(engine.dartExecutor.binaryMessenger, "chesspilot/android").setMethodCallHandler { call, result ->
+        MethodChannel(engine.dartExecutor.binaryMessenger, "hxegine/android").setMethodCallHandler { call, result ->
             try {
                 when (call.method) {
                     "connect" -> {
@@ -29,7 +29,7 @@ class MainActivity : FlutterActivity() {
                             runOnUiThread {
                                 connected.fold({ result.success(it) },{ result.error("android_setup",it.message,null) })
                             }
-                        },"ChessPilot setup").start()
+                        },"HxEgine setup").start()
                     }
                     "status" -> result.success(PilotRuntime.status())
                     "shareLogs" -> {
@@ -37,13 +37,13 @@ class MainActivity : FlutterActivity() {
                         check(reply.optBoolean("ok")) {reply.optString("error")}
                         val details=reply.getJSONObject("result")
                         val folder=java.io.File(cacheDir,"diagnostics").apply{mkdirs()}
-                        val file=java.io.File(folder,"chesspilot-diagnostics.txt")
-                        file.writeText("ChessPilot diagnostics\n${details.getJSONObject("system").toString(2)}\nFile logging: ${details.optString("write_error")}\nDropped file records: ${details.optLong("dropped_records")}\n\n${details.optString("tail")}")
+                        val file=java.io.File(folder,"hxegine-diagnostics.txt")
+                        file.writeText("HxEgine diagnostics\n${details.getJSONObject("system").toString(2)}\nFile logging: ${details.optString("write_error")}\nDropped file records: ${details.optLong("dropped_records")}\n\n${details.optString("tail")}")
                         val uri=androidx.core.content.FileProvider.getUriForFile(this,"$packageName.diagnostics",file)
                         val send=Intent(Intent.ACTION_SEND).setType("text/plain")
                             .putExtra(Intent.EXTRA_STREAM,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        send.clipData=android.content.ClipData.newRawUri("ChessPilot recent logs",uri)
-                        startActivity(Intent.createChooser(send,"Share recent ChessPilot logs"))
+                        send.clipData=android.content.ClipData.newRawUri("HxEgine recent logs",uri)
+                        startActivity(Intent.createChooser(send,"Share recent HxEgine logs"))
                         result.success(null)
                     }
                     "updateDevice" -> result.success(updateDevice())
@@ -61,7 +61,7 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
                     "startCapture" -> {
-                        check(PilotTouchService.current != null) { "Enable ChessPilot touch control in Accessibility first" }
+                        check(PilotTouchService.current != null) { "Enable HxEgine touch control in Accessibility first" }
                         check(!consentPending && PilotRuntime.captureEpoch == 0L) { "Capture is already starting or active" }
                         consentPending = true
                         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -88,12 +88,12 @@ class MainActivity : FlutterActivity() {
         }
     }
     // In-app updates: the APK opens in the browser, which downloads it and hands it to
-    // Android's installer. ChessPilot asks for no install permission: Accessibility plus
+    // Android's installer. HxEgine asks for no install permission: Accessibility plus
     // "install other apps" is a pattern Play Protect treats as dangerous.
     private fun updateDevice() = mapOf("abi" to Build.SUPPORTED_ABIS.firstOrNull().orEmpty(),"dir" to java.io.File(cacheDir,"updates").path)
     /** Only this project's release pages and downloads; the update pop-up is the only caller. */
     private fun openReleasePage(url: String?) {
-        check(url!=null && url.startsWith("https://github.com/OTAKUWeBer/ChessPilot/releases/") && url.length<300 &&
+        check(url!=null && url.startsWith("https://github.com/hirakoxv/HxEgine/releases/") && url.length<300 &&
             url.all{it.isLetterOrDigit() && it.code<128 || it in "/:.-_"}) {"Refusing to open that address"}
         startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE))
     }

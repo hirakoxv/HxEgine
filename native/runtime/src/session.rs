@@ -13,7 +13,7 @@ use crate::{
     resources,
     vision::{BoardReader, OnnxPredictor},
 };
-use chesspilot_core::{
+use hxegine_core::{
     config::{MoveMode, Settings, MAX_DEPTH, MIN_DEPTH},
     state::GameState,
     Color,
@@ -423,7 +423,7 @@ impl Session {
         let session = self.clone();
         log::info!(target:"session","Starting {operation} generation {id}");
         match thread::Builder::new()
-            .name("chesspilot-session".into())
+            .name("hxegine-session".into())
             .spawn(move || {
                 let started=std::time::Instant::now();
                 let result =
@@ -938,10 +938,7 @@ impl Session {
         current: Option<Color>,
     ) -> Result<Option<Color>, String> {
         let raw = source.raw(&self.cancelled)?;
-        let color = match (
-            chesspilot_core::detection::bottom_color(&raw.boxes)?,
-            current,
-        ) {
+        let color = match (hxegine_core::detection::bottom_color(&raw.boxes)?, current) {
             (Some(found), _) => found,
             (None, Some(current)) => return Ok(Some(current)),
             (None, None) => {
@@ -1069,7 +1066,7 @@ mod tests {
             let position = KnownPosition {
                 // Returning to the original squares must not restore lost rights.
                 fen: format!("r3k2r/8/8/8/8/8/8/R3K2R w {rights} - 0 1"),
-                geometry: chesspilot_core::board::BoardGeometry::new(0., 0., 80.).unwrap(),
+                geometry: hxegine_core::board::BoardGeometry::new(0., 0., 80.).unwrap(),
                 source: CaptureBounds {
                     x: 0,
                     y: 0,
@@ -1136,7 +1133,7 @@ mod tests {
                             stopped: false,
                         },
                         confirmed_fen: confirmed.then(|| "k7/1Q6/2K5/8/8/8/8/8 b - - 1 1".into()),
-                        geometry: chesspilot_core::board::BoardGeometry::new(0., 0., 80.).unwrap(),
+                        geometry: hxegine_core::board::BoardGeometry::new(0., 0., 80.).unwrap(),
                         source: CaptureBounds {
                             x: 0,
                             y: 0,
@@ -1199,7 +1196,7 @@ mod tests {
             let mut state = State::default();
             let position = KnownPosition {
                 fen: "4k3/8/8/8/4P3/8/8/4K3 b - e3 0 1".into(),
-                geometry: chesspilot_core::board::BoardGeometry::new(0., 0., 80.).unwrap(),
+                geometry: hxegine_core::board::BoardGeometry::new(0., 0., 80.).unwrap(),
                 source: CaptureBounds {
                     x: 0,
                     y: 0,
@@ -1287,7 +1284,7 @@ mod tests {
             let session = Session::default();
             let position = KnownPosition {
                 fen: "4k3/8/8/8/4P3/8/8/4K3 b - e3 0 1".into(),
-                geometry: chesspilot_core::board::BoardGeometry::new(0., 0., 80.).unwrap(),
+                geometry: hxegine_core::board::BoardGeometry::new(0., 0., 80.).unwrap(),
                 source: CaptureBounds {
                     x: 0,
                     y: 0,

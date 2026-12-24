@@ -1,4 +1,4 @@
-use chesspilot_runtime::engine::{EngineService, Score, Timeouts};
+use hxegine_runtime::engine::{EngineService, Score, Timeouts};
 use std::{
     io::{self, BufRead, Write},
     process::Command,
@@ -22,7 +22,7 @@ fn service(mode: &str) -> EngineService {
     let mut command = Command::new(std::env::current_exe().unwrap());
     command
         .args(["--exact", "fake_engine", "--nocapture"])
-        .env("CHESSPILOT_TEST_ENGINE", mode);
+        .env("HXEGINE_TEST_ENGINE", mode);
     EngineService::new(
         command,
         vec!["setoption name Hash value 16".into()],
@@ -34,7 +34,7 @@ fn service(mode: &str) -> EngineService {
 // The same test executable is a portable subprocess fixture; no shell dependency.
 #[test]
 fn fake_engine() {
-    let Ok(mode) = std::env::var("CHESSPILOT_TEST_ENGINE") else {
+    let Ok(mode) = std::env::var("HXEGINE_TEST_ENGINE") else {
         return;
     };
     let mut readiness_checks = 0;
@@ -45,7 +45,7 @@ fn fake_engine() {
         }
         match line.as_str() {
             "uci" => {
-                println!("id name ChessPilot Test Engine");
+                println!("id name HxEgine Test Engine");
                 if mode == "stderr" {
                     for n in 0..4096 {
                         eprintln!("diagnostic {n}: {}", "x".repeat(128));
@@ -96,12 +96,12 @@ fn fake_engine() {
 fn file_logging_does_not_block_a_flooded_stderr_pipe() {
     let directory = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join(format!("../target/engine-log-test-{}", std::process::id()));
-    chesspilot_runtime::diagnostics::configure(Some(&directory)).unwrap();
+    hxegine_runtime::diagnostics::configure(Some(&directory)).unwrap();
     let mut engine = service("stderr");
     engine.initialize(&AtomicBool::new(false)).unwrap();
     assert!(engine.process_id().is_some());
     assert!(engine.diagnostics().len() <= 64);
-    chesspilot_runtime::diagnostics::flush();
+    hxegine_runtime::diagnostics::flush();
 }
 
 #[test]
@@ -166,10 +166,10 @@ fn malformed_silent_and_cancelled_legal_move_output_cleans_up_the_engine() {
 }
 
 #[test]
-#[ignore = "Requires CHESSPILOT_STOCKFISH for real legal move and history reconciliation"]
+#[ignore = "Requires HXEGINE_STOCKFISH for real legal move and history reconciliation"]
 fn real_stockfish_reconciles_special_moves_and_preserves_history() {
     let mut engine = EngineService::new(
-        Command::new(std::env::var_os("CHESSPILOT_STOCKFISH").unwrap()),
+        Command::new(std::env::var_os("HXEGINE_STOCKFISH").unwrap()),
         vec!["setoption name Hash value 16".into()],
         Timeouts::default(),
     )
@@ -339,7 +339,7 @@ fn engine_command(mode: &str) -> Command {
     let mut command = Command::new(std::env::current_exe().unwrap());
     command
         .args(["--exact", "fake_engine", "--nocapture"])
-        .env("CHESSPILOT_TEST_ENGINE", mode);
+        .env("HXEGINE_TEST_ENGINE", mode);
     command
 }
 
@@ -426,10 +426,10 @@ fn invalid_positions_and_protocol_injection_never_start_a_process() {
 }
 
 #[test]
-#[ignore = "Requires CHESSPILOT_STOCKFISH pointing to a native Stockfish executable"]
+#[ignore = "Requires HXEGINE_STOCKFISH pointing to a native Stockfish executable"]
 fn real_stockfish_opening_checkmate_and_persistent_reuse() {
-    let path = std::env::var_os("CHESSPILOT_STOCKFISH")
-        .expect("Set CHESSPILOT_STOCKFISH for integration test");
+    let path =
+        std::env::var_os("HXEGINE_STOCKFISH").expect("Set HXEGINE_STOCKFISH for integration test");
     let mut engine = EngineService::new(
         Command::new(path),
         vec![

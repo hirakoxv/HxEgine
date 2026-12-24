@@ -1,4 +1,4 @@
-//! Global shortcuts: Alt+Shift+P / A / S reach ChessPilot while another window has the keyboard.
+//! Global shortcuts: Alt+Shift+P / A / S reach HxEgine while another window has the keyboard.
 //! The operating system reports each press to a listener, which sets one bit per shortcut; the
 //! frontend collects the bits on its own timer through the `hotkeys` command.
 //!
@@ -46,7 +46,7 @@ fn taken(missing: &[usize]) {
     }
     let labels: Vec<&str> = missing.iter().map(|&index| LABELS[index]).collect();
     problem(format!(
-        "Another program already uses {}, so it only works while ChessPilot has focus.",
+        "Another program already uses {}, so it only works while HxEgine has focus.",
         labels.join(" and ")
     ));
 }
@@ -124,8 +124,8 @@ fn listen() {
     if session == "wayland" || session.is_empty() && std::env::var_os("WAYLAND_DISPLAY").is_some() {
         problem(
             "Wayland does not let apps see keys pressed in other windows. Bind keys in your \
-             compositor instead: `pkill -USR1 -x chesspilot` plays the next move and \
-             `pkill -USR2 -x chesspilot` turns Auto on or off."
+             compositor instead: `pkill -USR1 -x hxegine` plays the next move and \
+             `pkill -USR2 -x hxegine` turns Auto on or off."
                 .into(),
         );
         return;

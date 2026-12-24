@@ -1,18 +1,15 @@
 #![cfg(target_os = "macos")]
 //! Real macOS capture and pointer checks. They need Screen Recording and Accessibility
 //! permission for the process running the tests, which a CI runner may not grant.
-use chesspilot_runtime::desktop::{
+use hxegine_runtime::desktop::{
     input::{PixelPoint, Pointer},
     macos, Capture,
 };
 
 #[test]
-#[ignore = "Requires CHESSPILOT_MACOS_LIVE_TEST=1 and Screen Recording permission"]
+#[ignore = "Requires HXEGINE_MACOS_LIVE_TEST=1 and Screen Recording permission"]
 fn main_display_capture_returns_full_resolution_pixels() {
-    assert_eq!(
-        std::env::var("CHESSPILOT_MACOS_LIVE_TEST").as_deref(),
-        Ok("1")
-    );
+    assert_eq!(std::env::var("HXEGINE_MACOS_LIVE_TEST").as_deref(), Ok("1"));
     println!(
         "Screen Recording allowed: {}",
         macos::screen_recording_allowed(false)
@@ -40,12 +37,9 @@ fn main_display_capture_returns_full_resolution_pixels() {
 }
 
 #[test]
-#[ignore = "Requires CHESSPILOT_MACOS_LIVE_TEST=1 and Accessibility permission; moves the pointer"]
+#[ignore = "Requires HXEGINE_MACOS_LIVE_TEST=1 and Accessibility permission; moves the pointer"]
 fn pointer_moves_to_requested_pixels_and_releases_the_button() {
-    assert_eq!(
-        std::env::var("CHESSPILOT_MACOS_LIVE_TEST").as_deref(),
-        Ok("1")
-    );
+    assert_eq!(std::env::var("HXEGINE_MACOS_LIVE_TEST").as_deref(), Ok("1"));
     println!(
         "Accessibility allowed: {}",
         macos::accessibility_allowed(false)
@@ -69,20 +63,17 @@ fn pointer_moves_to_requested_pixels_and_releases_the_button() {
 }
 
 #[test]
-#[ignore = "Requires CHESSPILOT_MACOS_LIVE_TEST=1, Accessibility permission and Swift; moves the pointer"]
+#[ignore = "Requires HXEGINE_MACOS_LIVE_TEST=1, Accessibility permission and Swift; moves the pointer"]
 fn drag_and_click_gestures_reach_a_real_window() {
-    use chesspilot_core::{board::Point, config::MoveMode};
-    use chesspilot_runtime::desktop::input::mac_move;
+    use hxegine_core::{board::Point, config::MoveMode};
+    use hxegine_runtime::desktop::input::mac_move;
     use std::{
         io::{BufRead, BufReader},
         process::{Command, Stdio},
         sync::{atomic::AtomicBool, mpsc},
         time::Duration,
     };
-    assert_eq!(
-        std::env::var("CHESSPILOT_MACOS_LIVE_TEST").as_deref(),
-        Ok("1")
-    );
+    assert_eq!(std::env::var("HXEGINE_MACOS_LIVE_TEST").as_deref(), Ok("1"));
     let script = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../tool/macos_click_target.swift"

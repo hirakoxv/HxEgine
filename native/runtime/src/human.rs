@@ -13,7 +13,7 @@ pub const BLUNDER_LOSS: i32 = 300;
 /// How many of Maia's likeliest moves to try before falling back to Stockfish's move.
 const CANDIDATES: usize = 4;
 /// Maia-2 was not trained on the first ten plies, so there its odds are only a guide:
-/// ChessPilot picks among its top moves that Stockfish rates as sound openings.
+/// HxEgine picks among its top moves that Stockfish rates as sound openings.
 pub const OPENING_PLIES: u32 = 10;
 const OPENING_CANDIDATES: usize = 8;
 pub const OPENING_LOSS: i32 = 50;

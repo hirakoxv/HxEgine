@@ -32,7 +32,7 @@ if (signingFile.isFile) {
 }
 
 android {
-    namespace = "io.github.otakuweber.chesspilot"
+    namespace = "io.github.otakuweber.hxegine"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -46,7 +46,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "io.github.otakuweber.chesspilot"
+        applicationId = "io.github.otakuweber.hxegine"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
@@ -87,7 +87,7 @@ val rustBuilds = selectedTargets.map { target ->
         workingDir(nativeRoot)
         val toolchain = providers.gradleProperty("rustToolchain").orNull
         commandLine(listOf("cargo") + listOfNotNull(toolchain?.let { "+$it" }) +
-            listOf("build", "-p", "chesspilot-runtime", "--locked", "--target", target.rustTarget, "--release"))
+            listOf("build", "-p", "hxegine-runtime", "--locked", "--target", target.rustTarget, "--release"))
         val windows = System.getProperty("os.name").startsWith("Windows")
         val host = if (windows) "windows-x86_64" else if (System.getProperty("os.name").startsWith("Mac")) "darwin-x86_64" else "linux-x86_64"
         val ndk = file("${android.sdkDirectory}/ndk/${android.ndkVersion}")
@@ -96,14 +96,14 @@ val rustBuilds = selectedTargets.map { target ->
         environment("${prefix}_LINKER", linker)
         environment("${prefix}_RUSTFLAGS", "-C link-arg=-Wl,-z,max-page-size=16384")
         inputs.files(fileTree(nativeRoot) { include("**/src/**/*.rs", "**/Cargo.toml", "Cargo.lock"); exclude("target/**") })
-        outputs.file(file("${nativeRoot}/target/${target.rustTarget}/release/libchesspilot_runtime.so"))
+        outputs.file(file("${nativeRoot}/target/${target.rustTarget}/release/libhxegine_runtime.so"))
     }
 }
 val buildRust by tasks.registering { dependsOn(rustBuilds) }
 val packageNative by tasks.registering(Sync::class) {
     dependsOn(buildRust)
     selectedTargets.forEach { target ->
-        from("${nativeRoot}/target/${target.rustTarget}/release/libchesspilot_runtime.so") { into(target.abi) }
+        from("${nativeRoot}/target/${target.rustTarget}/release/libhxegine_runtime.so") { into(target.abi) }
         from("$engineAssets/${target.abi}") {
             include("libstockfish.so")
             if (target.abi == "arm64-v8a") include("libstockfish_dotprod.so")
@@ -123,7 +123,7 @@ val packageNative by tasks.registering(Sync::class) {
 val packageAssets by tasks.registering(Sync::class) {
     from("../../../assets/models/chess_detection.onnx")
     from("$engineAssets/licenses") { into("licenses") }
-    from("../../../LICENSE") { into("licenses"); rename { "ChessPilot-MIT.txt" } }
+    from("../../../LICENSE") { into("licenses"); rename { "HxEgine-MIT.txt" } }
     from("../../../native/runtime/third_party/Pillow-LICENSE.txt") { into("licenses") }
     from("$engineAssets/networks/nn-1a298aa575a0.nnue") { into("networks") }
     into(generatedAssets)

@@ -1,69 +1,31 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'dart:ui' show AppExitResponse;
+
+import 'dart:ui' show AppExitResponse, FontFeature;
 import 'dart:async';
 import 'dart:io' show Platform, ProcessSignal;
+
 import 'pilot_controller.dart';
 import 'diagnostics.dart';
 import 'desktop_platform.dart';
 import 'update_check.dart';
 import 'update_dialog.dart';
+import 'app_theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   installErrorReporting();
-  runApp(const ChessPilotApp());
+  runApp(const HxEgineApp());
 }
 
-class ChessPilotApp extends StatelessWidget {
+class HxEgineApp extends StatelessWidget {
   final PilotController? controller;
-  const ChessPilotApp({super.key, this.controller});
+  const HxEgineApp({super.key, this.controller});
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'ChessPilot',
+    title: 'HxEgine',
     debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      brightness: Brightness.dark,
-      scaffoldBackgroundColor: const Color(0xff2d2d2d),
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: const Color(0xff4caf50),
-        brightness: Brightness.dark,
-        primary: const Color(0xff4caf50),
-      ),
-      cardTheme: const CardThemeData(
-        color: Color(0xff373737),
-        margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(8)),
-        ),
-      ),
-      filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          minimumSize: const Size(0, 42),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-        ),
-      ),
-      outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          minimumSize: const Size(0, 36),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-        ),
-      ),
-      sliderTheme: SliderThemeData(
-        trackHeight: 4,
-        trackGap: 0,
-        inactiveTrackColor: const Color(0xff5a5a5a),
-        tickMarkShape: SliderTickMarkShape.noTickMark,
-        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
-        overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
-      ),
-      dividerTheme: const DividerThemeData(
-        color: Color(0xff505050),
-        thickness: 1,
-      ),
-    ),
+    theme: buildHxTheme(),
     home: PilotControls(controller: controller),
   );
 }
@@ -103,16 +65,27 @@ class _PilotControlsState extends State<PilotControls> {
   Widget _updateNotice(UpdateInfo info) => Container(
     padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
     decoration: BoxDecoration(
-      color: const Color(0xff81c784).withValues(alpha: 0.08),
-      border: Border.all(color: const Color(0xff81c784).withValues(alpha: 0.3)),
-      borderRadius: BorderRadius.circular(6),
+      color: HxPalette.accent.withValues(alpha: 0.1),
+      border: Border.all(color: HxPalette.accent.withValues(alpha: 0.34)),
+      borderRadius: BorderRadius.circular(10),
     ),
     child: Row(
       children: [
+        const Padding(
+          padding: EdgeInsets.only(right: 10),
+          child: Icon(
+            Icons.system_update_alt,
+            size: 18,
+            color: HxPalette.accentSoft,
+          ),
+        ),
         Expanded(
           child: Text(
-            'A new version of ChessPilot is ready.',
-            style: const TextStyle(fontSize: 13),
+            'A new version of HxEgine is ready.',
+            style: const TextStyle(
+              fontSize: 13,
+              color: HxPalette.textSecondary,
+            ),
           ),
         ),
         TextButton(
@@ -313,7 +286,7 @@ class _PilotControlsState extends State<PilotControls> {
           await controller.close();
           return AppExitResponse.exit;
         } catch (error, stack) {
-          controller.error = 'Cannot close ChessPilot: $error';
+          controller.error = 'Cannot close HxEgine: $error';
           refresh();
           FlutterError.reportError(
             FlutterErrorDetails(
@@ -385,13 +358,21 @@ class _PilotControlsState extends State<PilotControls> {
         const Expanded(
           child: FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text(
-              'ChessPilot',
-              style: TextStyle(
-                color: Color(0xff4caf50),
-                fontSize: 26,
-                fontWeight: FontWeight.bold,
-              ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                HxBrandMark(size: 18),
+                SizedBox(width: 8),
+                Text(
+                  'HxEgine',
+                  style: TextStyle(
+                    color: HxPalette.text,
+                    fontSize: 21,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.1,
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -418,7 +399,7 @@ class _PilotControlsState extends State<PilotControls> {
                 content: Text(
                   controller.isAndroid
                       ? 'Choose your color (Auto finds it from the board), enable touch control, then share your entire display.\n\nSwitch to the board and tap the floating bubble for Play, Auto and Stop. The small W / B / Auto button in the panel switches your color between moves. Drag the bubble or panel header to move it away from the board.\n\nStart Play or Auto on your turn. Tap Stop to pause; opening this dashboard also pauses moves.'
-                      : 'Color screen\nF — find my color from the board (Auto)\nW / B — White / Black\nD / C — drag / click moves\n↑ / ↓ — screenshot delay\n\nWhile playing\nP — play next move\nA — Auto play on / off (start on your turn)\nK / Q — kingside / queenside castling\nEsc — stop and go back to the color screen\n\nAnywhere\n← / → — depth (Stockfish) or rating (Maia)\n\nWithout clicking ChessPilot first\n${Platform.isMacOS ? '⌥⇧P / ⌥⇧A / ⌥⇧S' : 'Alt+Shift+P / A / S'} — play next move / Auto on or off / stop${controller.hotkeyProblem == null ? '' : '\n\n${controller.hotkeyProblem}'}',
+                      : 'Color screen\nF — find my color from the board (Auto)\nW / B — White / Black\nD / C — drag / click moves\n↑ / ↓ — screenshot delay\n\nWhile playing\nP — play next move\nA — Auto play on / off (start on your turn)\nK / Q — kingside / queenside castling\nEsc — stop and go back to the color screen\n\nAnywhere\n← / → — depth (Stockfish) or rating (Maia)\n\nWithout clicking HxEgine first\n${Platform.isMacOS ? '⌥⇧P / ⌥⇧A / ⌥⇧S' : 'Alt+Shift+P / A / S'} — play next move / Auto on or off / stop${controller.hotkeyProblem == null ? '' : '\n\n${controller.hotkeyProblem}'}',
                 ),
                 actions: [
                   TextButton(
@@ -464,14 +445,22 @@ class _PilotControlsState extends State<PilotControls> {
                   : engineReady
                   ? 'Preparing screen capture'
                   : 'Preparing Stockfish',
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: HxPalette.text,
+              ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             Text(
               controller.error ??
                   download?['stage'] as String? ??
                   controller.state!['status'] as String,
-              style: const TextStyle(color: Colors.white70, fontSize: 13),
+              style: const TextStyle(
+                color: HxPalette.textSecondary,
+                fontSize: 13,
+                height: 1.35,
+              ),
             ),
             if (download != null) ...[
               if (download['cpu'] != null)
@@ -479,7 +468,10 @@ class _PilotControlsState extends State<PilotControls> {
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(
                     download['cpu'] as String,
-                    style: const TextStyle(fontSize: 12, color: Colors.white70),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: HxPalette.textMuted,
+                    ),
                   ),
                 ),
               const SizedBox(height: 12),
@@ -500,18 +492,30 @@ class _PilotControlsState extends State<PilotControls> {
                   if (download['total'] != null)
                     Text(
                       '${((download['downloaded'] as num? ?? 0) / 1048576).toStringAsFixed(1)} / ${((download['total'] as num) / 1048576).toStringAsFixed(1)} MB',
-                      style: const TextStyle(fontSize: 12),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: HxPalette.textSecondary,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
                     ),
                   if (download['bytes_per_second'] case final num speed)
                     Text(
                       '${(speed / 1048576).toStringAsFixed(1)} MB/s',
-                      style: const TextStyle(fontSize: 12),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: HxPalette.textSecondary,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
                     ),
                   if (download['total'] is num &&
                       (download['total'] as num) > 0)
                     Text(
                       '${(((download['downloaded'] as num? ?? 0) / (download['total'] as num)) * 100).clamp(0, 100).round()}%',
-                      style: const TextStyle(fontSize: 12),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: HxPalette.textSecondary,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
                     ),
                 ],
               ),
@@ -544,11 +548,11 @@ class _PilotControlsState extends State<PilotControls> {
         title: const Text('Touch control for chess moves'),
         content: const SingleChildScrollView(
           child: Text(
-            'ChessPilot uses Android Accessibility to tap and drag chess pieces when you start Play or Auto. '
+            'HxEgine uses Android Accessibility to tap and drag chess pieces when you start Play or Auto. '
             'The touch service does not read accessibility window text.\n\n'
             'Screen sharing is a separate permission. Captured images are processed on your device. '
             'Stop pauses moves; Exit also ends screen sharing.\n\n'
-            'Continue to Android settings, then choose ChessPilot touch control. You can disable it there at any time.',
+            'Continue to Android settings, then choose HxEgine touch control. You can disable it there at any time.',
           ),
         ),
         actions: [
@@ -592,21 +596,28 @@ class _PilotControlsState extends State<PilotControls> {
                   : sharing
                   ? 'Restart screen sharing'
                   : 'Share your board',
-              style: const TextStyle(fontWeight: FontWeight.w600),
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: HxPalette.text,
+              ),
             ),
             const SizedBox(height: 6),
             Text(
               !touch
-                  ? 'Allow ChessPilot to tap and drag chess pieces. Turn on ChessPilot touch control in Android Accessibility.'
+                  ? 'Allow HxEgine to tap and drag chess pieces. Turn on HxEgine touch control in Android Accessibility.'
                   : ready
                   ? 'Switch to your board. Use the movable bubble for Play, Auto and Stop.'
                   : preparing
                   ? 'Checking the shared display and board detector…'
                   : sharing
-                  ? failure ??
-                        'Capture is not ready. Restart sharing to reconnect your display.'
-                  : 'Share your entire display so ChessPilot can read the board. Allow notifications for visible Stop and Exit controls while sharing.',
-              style: const TextStyle(fontSize: 13, color: Colors.white70),
+                  ? failure ?? 'Capture is not ready. Restart sharing to reconnect your display.'
+                  : 'Share your entire display so HxEgine can read the board. Allow notifications for visible Stop and Exit controls while sharing.',
+              style: const TextStyle(
+                fontSize: 13,
+                color: HxPalette.textSecondary,
+                height: 1.4,
+              ),
             ),
             const SizedBox(height: 10),
             if (!touch) ...[
@@ -622,26 +633,30 @@ class _PilotControlsState extends State<PilotControls> {
                 ),
                 children: [
                   const Text(
-                    'If Android shows “Restricted setting”, open ChessPilot App info, tap the three-dot menu, '
+                    'If Android shows “Restricted setting”, open HxEgine App info, tap the three-dot menu, '
                     'and choose Allow restricted settings if you trust this installation. '
-                    'If the menu is missing, open Settings → Apps → App management (or See all apps) → ChessPilot yourself. '
+                    'If the menu is missing, open Settings → Apps → App management (or See all apps) → HxEgine yourself. '
                     'Some phones hide this menu when App info is opened from a shortcut. '
-                    'Then return to Accessibility and enable ChessPilot touch control.\n\n'
+                    'Then return to Accessibility and enable HxEgine touch control.\n\n'
                     'The option varies by phone and may be unavailable on managed devices. '
-                    'ChessPilot cannot enable this permission for you.',
-                    style: TextStyle(fontSize: 13, color: Colors.white70),
+                    'HxEgine cannot enable this permission for you.',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: HxPalette.textSecondary,
+                      height: 1.4,
+                    ),
                   ),
                   TextButton.icon(
                     onPressed: () => controller.platformAction('appInfo'),
                     icon: const Icon(Icons.info_outline),
-                    label: const Text('Open ChessPilot App info'),
+                    label: const Text('Open HxEgine App info'),
                   ),
                 ],
               ),
             ] else ...[
               const Text(
                 'Touch control enabled',
-                style: TextStyle(fontSize: 12, color: Color(0xff81c784)),
+                style: TextStyle(fontSize: 12, color: HxPalette.success),
               ),
               const SizedBox(height: 6),
               OutlinedButton(
@@ -672,7 +687,10 @@ class _PilotControlsState extends State<PilotControls> {
 
   Widget _checkbox(String label, bool value, ValueChanged<bool>? changed) =>
       CheckboxListTile(
-        title: Text(label, style: const TextStyle(fontSize: 14)),
+        title: Text(
+          label,
+          style: const TextStyle(fontSize: 14, color: HxPalette.text),
+        ),
         value: value,
         onChanged: changed == null ? null : (value) => changed(value!),
         controlAffinity: ListTileControlAffinity.leading,
@@ -697,8 +715,10 @@ class _PilotControlsState extends State<PilotControls> {
     children: [
       SegmentedButton<String>(
         style: SegmentedButton.styleFrom(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
-          minimumSize: Size(0, controller.isAndroid ? 44 : 36),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+          minimumSize: Size(0, controller.isAndroid ? 44 : 40),
         ),
         showSelectedIcon: false,
         segments: const [
@@ -720,7 +740,11 @@ class _PilotControlsState extends State<PilotControls> {
       const SizedBox(height: 10),
       Text(
         maia ? 'Maia rating:' : 'Stockfish Depth:',
-        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+        style: const TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w500,
+          color: HxPalette.textSecondary,
+        ),
       ),
       SizedBox(
         height: controller.isAndroid ? 44 : 30,
@@ -750,7 +774,11 @@ class _PilotControlsState extends State<PilotControls> {
       Text(
         maia ? 'Plays like: ${_ratingLabel(rating)}' : 'Depth: $depth',
         textAlign: TextAlign.center,
-        style: const TextStyle(fontSize: 12, color: Colors.white70),
+        style: const TextStyle(
+          fontSize: 12,
+          color: HxPalette.textSecondary,
+          fontFeatures: [FontFeature.tabularFigures()],
+        ),
       ),
       if (maia) _maiaStatus(),
     ],
@@ -788,7 +816,7 @@ class _PilotControlsState extends State<PilotControls> {
                     fontSize: 12,
                     color: failed != null
                         ? Theme.of(context).colorScheme.error
-                        : Colors.white70,
+                        : HxPalette.textSecondary,
                   ),
                 ),
               ),
@@ -810,11 +838,15 @@ class _PilotControlsState extends State<PilotControls> {
     spacing: 12,
     runSpacing: 8,
     children: [
-      const Text('Screenshot delay', style: TextStyle(fontSize: 14)),
+      const Text(
+        'Screenshot delay',
+        style: TextStyle(fontSize: 13, color: HxPalette.textSecondary),
+      ),
       DecoratedBox(
         decoration: BoxDecoration(
-          color: const Color(0xff4a4a4a),
-          borderRadius: BorderRadius.circular(5),
+          color: HxPalette.surfaceRaised,
+          border: Border.all(color: HxPalette.border),
+          borderRadius: BorderRadius.circular(10),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -833,7 +865,11 @@ class _PilotControlsState extends State<PilotControls> {
             ),
             Text(
               '${delay.toStringAsFixed(1)} s',
-              style: const TextStyle(fontSize: 13),
+              style: const TextStyle(
+                fontSize: 13,
+                color: HxPalette.text,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
             ),
             IconButton(
               tooltip: 'Increase screenshot delay',
@@ -863,10 +899,10 @@ class _PilotControlsState extends State<PilotControls> {
             error.contains('Invalid FEN') ||
             error.contains('Expected one king'));
     final accent = error != null
-        ? Theme.of(context).colorScheme.error
+        ? HxPalette.error
         : result != null
-        ? const Color(0xff81c784)
-        : Colors.white70;
+        ? HxPalette.success
+        : HxPalette.textSecondary;
     final title = error != null
         ? invalidPosition
               ? 'Check the board position'
@@ -878,12 +914,23 @@ class _PilotControlsState extends State<PilotControls> {
             _ => controller.state!['status'] as String,
           };
     final move = (controller.state!['analysis'] as Map?)?['best_move'];
+    final icon = error != null
+        ? Icons.info_outline
+        : result == 'checkmate'
+        ? Icons.emoji_events_outlined
+        : result != null
+        ? Icons.flag_outlined
+        : Icons.play_circle_outline;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: accent.withValues(alpha: 0.07),
-        border: Border.all(color: accent.withValues(alpha: 0.25)),
-        borderRadius: BorderRadius.circular(6),
+        color: HxPalette.surfaceRaised,
+        border: Border.all(
+          color: error != null
+              ? HxPalette.error.withValues(alpha: 0.42)
+              : HxPalette.border,
+        ),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -891,34 +938,38 @@ class _PilotControlsState extends State<PilotControls> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                error != null
-                    ? Icons.info_outline
-                    : result == 'checkmate'
-                    ? Icons.emoji_events_outlined
-                    : result != null
-                    ? Icons.flag_outlined
-                    : Icons.play_circle_outline,
-                color: accent,
-                size: 20,
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(icon, color: accent, size: 17),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 10),
               Expanded(
-                child: Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: result != null ? 16 : 13,
-                    color: accent,
-                    fontWeight: result != null || error != null
-                        ? FontWeight.w600
-                        : FontWeight.normal,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: result != null ? 15 : 13,
+                      color: error != null || result != null
+                          ? accent
+                          : HxPalette.text,
+                      fontWeight: result != null || error != null
+                          ? FontWeight.w600
+                          : FontWeight.w500,
+                      height: 1.3,
+                    ),
                   ),
                 ),
               ),
             ],
           ),
           if (error != null || result != null) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             Text(
               error != null
                   ? invalidPosition
@@ -927,7 +978,11 @@ class _PilotControlsState extends State<PilotControls> {
                   : move != null
                   ? 'Move played: $move'
                   : 'This game has finished.',
-              style: const TextStyle(fontSize: 12, color: Colors.white70),
+              style: const TextStyle(
+                fontSize: 12,
+                color: HxPalette.textSecondary,
+                height: 1.4,
+              ),
             ),
             const SizedBox(height: 8),
             Align(
@@ -971,16 +1026,22 @@ class _PilotControlsState extends State<PilotControls> {
             const Text(
               'Select Your Color:',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 15),
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: HxPalette.textSecondary,
+              ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             Row(
               children: [
                 Expanded(
                   child: Tooltip(
-                    message:
-                        'Find your color from the board when you press Play (F)',
+                    message: 'Find your color from the board when you press Play (F)',
                     child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 44),
+                      ),
                       onPressed: () => selectColor('Auto'),
                       child: const FittedBox(child: Text('Auto')),
                     ),
@@ -990,7 +1051,12 @@ class _PilotControlsState extends State<PilotControls> {
                 Expanded(
                   child: Tooltip(
                     message: 'Play as White (W)',
-                    child: FilledButton(
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 44),
+                        backgroundColor: HxPalette.surfaceRaised,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
                       onPressed: () => selectColor('White'),
                       child: const FittedBox(child: Text('White')),
                     ),
@@ -1000,7 +1066,12 @@ class _PilotControlsState extends State<PilotControls> {
                 Expanded(
                   child: Tooltip(
                     message: 'Play as Black (B)',
-                    child: FilledButton(
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 44),
+                        backgroundColor: HxPalette.surfaceRaised,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
                       onPressed: () => selectColor('Black'),
                       child: const FittedBox(child: Text('Black')),
                     ),
@@ -1013,12 +1084,15 @@ class _PilotControlsState extends State<PilotControls> {
             const Divider(height: 26),
             _delayControl(),
             const SizedBox(height: 16),
-            const Text('Move Mode:', style: TextStyle(fontSize: 14)),
+            const Text(
+              'Move Mode:',
+              style: TextStyle(fontSize: 13, color: HxPalette.textSecondary),
+            ),
             const SizedBox(height: 8),
             SegmentedButton<String>(
               style: SegmentedButton.styleFrom(
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(5),
+                  borderRadius: BorderRadius.circular(10),
                 ),
                 minimumSize: const Size(0, 40),
               ),
@@ -1066,7 +1140,11 @@ class _PilotControlsState extends State<PilotControls> {
             const SizedBox(height: 16),
             const Text(
               'Castling Rights:',
-              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: HxPalette.textSecondary,
+              ),
             ),
             const SizedBox(height: 4),
             Row(
@@ -1091,8 +1169,7 @@ class _PilotControlsState extends State<PilotControls> {
             const Divider(height: 18),
             if (!controller.isAndroid)
               Tooltip(
-                message:
-                    'Start on your turn. Auto plays the first move, then waits for the opponent.',
+                message: 'Start on your turn. Auto plays the first move, then waits for the opponent.',
                 child: _checkbox(
                   'Auto Next Moves',
                   autoMode,
@@ -1113,7 +1190,13 @@ class _PilotControlsState extends State<PilotControls> {
   Widget build(BuildContext context) => controller.state == null
       ? Scaffold(
           body: Center(
-            child: Text(controller.error ?? 'Starting ChessPilot...'),
+            child: Text(
+              controller.error ?? 'Starting HxEgine...',
+              style: const TextStyle(
+                color: HxPalette.textSecondary,
+                fontSize: 14,
+              ),
+            ),
           ),
         )
       : CallbackShortcuts(
@@ -1182,16 +1265,15 @@ class _PilotControlsState extends State<PilotControls> {
           child: Focus(
             autofocus: true,
             child: Scaffold(
-              backgroundColor: _compactSetup ? const Color(0xff373737) : null,
+              backgroundColor: _compactSetup ? HxPalette.surface : null,
               appBar: controller.isAndroid
                   ? AppBar(
                       automaticallyImplyLeading: false,
                       title: _header(),
                       titleSpacing: 15,
                       toolbarHeight: 60,
-                      backgroundColor: Theme.of(
-                        context,
-                      ).scaffoldBackgroundColor,
+                      backgroundColor: Theme.of(context)
+                          .scaffoldBackgroundColor,
                       scrolledUnderElevation: 0,
                     )
                   : null,
@@ -1200,7 +1282,7 @@ class _PilotControlsState extends State<PilotControls> {
                   padding: _compactSetup
                       ? EdgeInsets.zero
                       : const EdgeInsets.symmetric(
-                          horizontal: 15,
+                          horizontal: 16,
                           vertical: 12,
                         ),
                   children: [

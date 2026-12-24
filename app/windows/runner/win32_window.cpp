@@ -199,7 +199,7 @@ bool Win32Window::SetSetupMode(bool enabled, unsigned int requested_height) {
   }
   setup_mode_ = enabled;
   setup_height_ = requested_height;
-  SetWindowTextW(window_handle_, enabled ? L"Stockfish Downloader" : L"ChessPilot");
+  SetWindowTextW(window_handle_, enabled ? L"Stockfish Downloader" : L"HxEgine");
   return true;
 }
 

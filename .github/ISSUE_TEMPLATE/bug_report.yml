@@ -1,5 +1,5 @@
 name: "🐛 Bug Report"
-description: "Report a bug or unexpected behavior in ChessPilot"
+description: "Report a bug or unexpected behavior in HxEgine"
 title: "[Bug]: "
 labels: ["bug"]
 body:
@@ -7,7 +7,7 @@ body:
     attributes:
       value: |
         Thank you for taking the time to report an issue!
-        Before submitting, please check the [Troubleshooting & FAQ](https://github.com/OTAKUWeBer/ChessPilot/blob/main/README.md#-troubleshooting-and-logs) section in the README.
+        Before submitting, please check the [Troubleshooting & FAQ](https://github.com/hirakoxv/HxEgine/blob/main/README.md#troubleshooting-and-logs) section in the README.
 
   - type: dropdown
     id: os
@@ -28,7 +28,7 @@ body:
     id: install_type
     attributes:
       label: Installation / Execution Type
-      description: How are you running ChessPilot?
+      description: How are you running HxEgine?
       options:
         - "Windows Pre-built Binary (.exe)"
         - "Linux portable bundle"
@@ -40,8 +40,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: ChessPilot Version
-      description: Which version of ChessPilot are you running? (Check Diagnostics or the build version)
+      label: HxEgine Version
+      description: Which version of HxEgine are you running? (Check Diagnostics or the build version)
       placeholder: "App version/build from Diagnostics"
     validations:
       required: true
@@ -70,7 +70,7 @@ body:
       label: Steps to Reproduce
       description: Step-by-step instructions to reproduce the issue.
       value: |
-        1. Open ChessPilot
+        1. Open HxEgine
         2. Select color '...'
         3. Enable Auto Mode / Click 'Play Next Move'
         4. See error
@@ -80,13 +80,13 @@ body:
   - type: textarea
     id: logs
     attributes:
-      label: Log File Output (chesspilot-native.log)
+      label: Log File Output (hxegine-native.log)
       description: |
-        Please paste the relevant log output from `chesspilot-native.log`.
+        Please paste the relevant log output from `hxegine-native.log`.
         * Quick access: Open Help/Shortcuts → Diagnostics / logs. Android offers Share logs.
-        * Windows path: `%LOCALAPPDATA%\ChessPilot\logs\chesspilot-native.log`
-        * Linux path: `~/.local/share/chesspilot/logs/chesspilot-native.log` (or `$XDG_STATE_HOME/chesspilot/logs`)
-      placeholder: "Paste contents of chesspilot-native.log here..."
+        * Windows path: `%LOCALAPPDATA%\HxEgine\logs\hxegine-native.log`
+        * Linux path: `~/.local/share/hxegine/logs/hxegine-native.log` (or `$XDG_STATE_HOME/hxegine/logs`)
+      placeholder: "Paste contents of hxegine-native.log here..."
       render: text
     validations:
       required: true

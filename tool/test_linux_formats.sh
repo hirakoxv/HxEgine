@@ -12,29 +12,29 @@ for artifact in "$appimage" "$deb"; do
   (cd -- "$(dirname -- "$artifact")" && sha256sum -c "$(basename -- "$artifact").sha256")
 done
 # Exercise the real runtime without depending on FUSE or installing into the host.
-env -u CHESSPILOT_DATA_HOME -u CHESSPILOT_ENGINE_HOME XDG_DATA_HOME="$work/profile" \
-  timeout 30s xvfb-run -a "$appimage" --appimage-extract-and-run --help | grep -F 'Usage: chesspilot'
+env -u HXEGINE_DATA_HOME -u HXEGINE_ENGINE_HOME XDG_DATA_HOME="$work/profile" \
+  timeout 30s xvfb-run -a "$appimage" --appimage-extract-and-run --help | grep -F 'Usage: hxegine'
 mkdir "$work/image"
 (cd "$work/image" && "$appimage" --appimage-extract >/dev/null)
 image="$work/image/squashfs-root"
-[ -f "$image/.chesspilot-portable" ]
-CHESSPILOT_BUNDLE_TEST="$image" cargo test --manifest-path "$repo/native/Cargo.toml" --test resources relocated_bundle_resolves_default_assets_without_checkout_paths -- --ignored
+[ -f "$image/.hxegine-portable" ]
+HXEGINE_BUNDLE_TEST="$image" cargo test --manifest-path "$repo/native/Cargo.toml" --test resources relocated_bundle_resolves_default_assets_without_checkout_paths -- --ignored
 
-[ "$(dpkg-deb -f "$deb" Package)" = chesspilot ]
+[ "$(dpkg-deb -f "$deb" Package)" = hxegine ]
 [ "$(dpkg-deb -f "$deb" Version)" = "${version/-/~}" ]
 [ "$(dpkg-deb -f "$deb" Architecture)" = amd64 ]
 dpkg-deb -x "$deb" "$work/deb"
-installed="$work/deb/opt/chesspilot"
-[ -f "$installed/.chesspilot-portable" ]
-grep -Fqx 'exec /opt/chesspilot/AppRun "$@"' "$work/deb/usr/bin/chesspilot"
-desktop-file-validate "$work/deb/usr/share/applications/io.github.otakuweber.chesspilot.desktop"
-env -u CHESSPILOT_DATA_HOME -u CHESSPILOT_ENGINE_HOME XDG_DATA_HOME="$work/profile" \
-  timeout 30s xvfb-run -a "$installed/AppRun" --help | grep -F 'Usage: chesspilot'
-CHESSPILOT_BUNDLE_TEST="$installed" cargo test --manifest-path "$repo/native/Cargo.toml" --test resources relocated_bundle_resolves_default_assets_without_checkout_paths -- --ignored
+installed="$work/deb/opt/hxegine"
+[ -f "$installed/.hxegine-portable" ]
+grep -Fqx 'exec /opt/hxegine/AppRun "$@"' "$work/deb/usr/bin/hxegine"
+desktop-file-validate "$work/deb/usr/share/applications/io.github.otakuweber.hxegine.desktop"
+env -u HXEGINE_DATA_HOME -u HXEGINE_ENGINE_HOME XDG_DATA_HOME="$work/profile" \
+  timeout 30s xvfb-run -a "$installed/AppRun" --help | grep -F 'Usage: hxegine'
+HXEGINE_BUNDLE_TEST="$installed" cargo test --manifest-path "$repo/native/Cargo.toml" --test resources relocated_bundle_resolves_default_assets_without_checkout_paths -- --ignored
 for payload in "$image" "$installed"; do
   expected="$(cut -d' ' -f1 "$repo/assets/models/chess_detection.onnx.sha256")"
   printf '%s  %s\n' "$expected" "$payload/chess_detection.onnx" | sha256sum -c -
   [ ! -e "$payload/stockfish" ] && [ ! -e "$payload/engine_config.txt" ]
 done
-[ ! -e "$work/profile/applications/io.github.otakuweber.chesspilot.desktop" ]
+[ ! -e "$work/profile/applications/io.github.otakuweber.hxegine.desktop" ]
 printf 'AppImage and Debian package checks passed.\n'

@@ -34,7 +34,7 @@ pub fn open() -> Result<(macos::MacCapture, macos::MacPointer), String> {
 }
 pub mod x11_pixels;
 use crate::vision::{BoardReader, Predictor, RgbFrame};
-use chesspilot_core::{
+use hxegine_core::{
     board::{BoardGeometry, Point},
     detection::{get_fen_from_position, DetectedBoard, Detection},
     Color,

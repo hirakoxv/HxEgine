@@ -151,7 +151,7 @@ pub fn request(value: Value) -> Result<Value, String> {
 }
 
 #[no_mangle]
-pub extern "C" fn chesspilot_alloc(length: usize) -> *mut u8 {
+pub extern "C" fn hxegine_alloc(length: usize) -> *mut u8 {
     if length == 0 || length > MAX_REQUEST {
         return std::ptr::null_mut();
     }
@@ -165,7 +165,7 @@ pub extern "C" fn chesspilot_alloc(length: usize) -> *mut u8 {
 /// # Safety
 /// `input` must address `length` initialized bytes, alive for the duration of this call.
 #[no_mangle]
-pub unsafe extern "C" fn chesspilot_request(input: *const u8, length: usize) -> *mut c_char {
+pub unsafe extern "C" fn hxegine_request(input: *const u8, length: usize) -> *mut c_char {
     let response = std::panic::catch_unwind(|| {
         if input.is_null() || length == 0 || length > MAX_REQUEST {
             return json!({"ok":false,"error":"Invalid request buffer"});
@@ -188,17 +188,17 @@ pub unsafe extern "C" fn chesspilot_request(input: *const u8, length: usize) -> 
         .into_raw()
 }
 /// # Safety
-/// `input` must be a buffer returned by chesspilot_alloc with the same length, freed once.
+/// `input` must be a buffer returned by hxegine_alloc with the same length, freed once.
 #[no_mangle]
-pub unsafe extern "C" fn chesspilot_free_input(input: *mut u8, length: usize) {
+pub unsafe extern "C" fn hxegine_free_input(input: *mut u8, length: usize) {
     if !input.is_null() {
         drop(unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(input, length)) });
     }
 }
 /// # Safety
-/// `response` must be a live pointer returned by chesspilot_request, freed exactly once.
+/// `response` must be a live pointer returned by hxegine_request, freed exactly once.
 #[no_mangle]
-pub unsafe extern "C" fn chesspilot_free_response(response: *mut c_char) {
+pub unsafe extern "C" fn hxegine_free_response(response: *mut c_char) {
     if !response.is_null() {
         drop(unsafe { CString::from_raw(response) });
     }

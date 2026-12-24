@@ -1,5 +1,5 @@
 // Frozen coordinate and castling regression cases.
-use chesspilot_core::{board::*, fen::*, notation::*, Color::*};
+use hxegine_core::{board::*, fen::*, notation::*, Color::*};
 #[test]
 fn coordinates_w() {
     let expected = [

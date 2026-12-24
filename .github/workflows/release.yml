@@ -56,7 +56,7 @@ jobs:
             changed="$(git diff --name-only "$sha" "$tag_sha" | grep -E '^(app/|native/|tool/|packaging/|assets/|engine_config\.txt$|LICENSE$|\.gitattributes$|\.github/workflows/native\.yml$)' || true)"
             if [ -z "$changed" ]; then
               artifacts="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" --jq '[.artifacts[]|select(.expired|not)|.name]|join(" ")')"
-              case " $artifacts " in *" ChessPilot-android-candidates "*) ;; *) continue ;; esac
+              case " $artifacts " in *" HxEgine-android-candidates "*) ;; *) continue ;; esac
               echo "Using run $id at $sha"
               echo "run=$id" >> "$GITHUB_OUTPUT"
               exit 0
@@ -83,16 +83,16 @@ jobs:
             test "$(printf '%s\n' "$found" | grep -c .)" = 1 || { echo "::error::Expected one $1, found: $found"; exit 1; }
             cp "$found" "$2/${3:-$1}"
           }
-          # Builds keep technical names; releases use short ones: ChessPilot-VERSION-Platform[-Kind].
-          pick "ChessPilot-$V-windows-x64-setup.exe" out "ChessPilot-$V-Windows-Setup.exe"
-          pick "ChessPilot-windows-x64.zip" out "ChessPilot-$V-Windows-Portable.zip"
-          pick "ChessPilot-$V-macos-universal.dmg" out "ChessPilot-$V-macOS.dmg"
-          pick "ChessPilot-$V-linux-x86_64" out "ChessPilot-$V-Linux-Portable"
-          pick "ChessPilot-$V-linux-x86_64.AppImage" out "ChessPilot-$V-Linux.AppImage"
-          pick "chesspilot_${V}_amd64.deb" out "ChessPilot-$V-Linux.deb"
-          pick "ChessPilot-$V-linux-x64-setup.run" out "ChessPilot-$V-Linux-Setup.run"
-          for abi in armv7 arm64 x86_64 universal; do pick "ChessPilot-$V-android-$abi.apk" apk-in; done
-          chmod +x "out/ChessPilot-$V-Linux-Portable"
+          # Builds keep technical names; releases use short ones: HxEgine-VERSION-Platform[-Kind].
+          pick "HxEgine-$V-windows-x64-setup.exe" out "HxEgine-$V-Windows-Setup.exe"
+          pick "HxEgine-windows-x64.zip" out "HxEgine-$V-Windows-Portable.zip"
+          pick "HxEgine-$V-macos-universal.dmg" out "HxEgine-$V-macOS.dmg"
+          pick "HxEgine-$V-linux-x86_64" out "HxEgine-$V-Linux-Portable"
+          pick "HxEgine-$V-linux-x86_64.AppImage" out "HxEgine-$V-Linux.AppImage"
+          pick "hxegine_${V}_amd64.deb" out "HxEgine-$V-Linux.deb"
+          pick "HxEgine-$V-linux-x64-setup.run" out "HxEgine-$V-Linux-Setup.run"
+          for abi in armv7 arm64 x86_64 universal; do pick "HxEgine-$V-android-$abi.apk" apk-in; done
+          chmod +x "out/HxEgine-$V-Linux-Portable"
 
       - name: Sign the Android packages with the maintainer key
         env:
@@ -119,9 +119,9 @@ jobs:
         env:
           V: ${{ steps.version.outputs.version }}
         run: |
-          cp "signed/ChessPilot-$V-android-universal.apk" "out/ChessPilot-$V-Android.apk"
+          cp "signed/HxEgine-$V-android-universal.apk" "out/HxEgine-$V-Android.apk"
           for abi in arm64 armv7 x86_64; do
-            cp "signed/ChessPilot-$V-android-$abi.apk" "out/ChessPilot-$V-Android-$abi.apk"
+            cp "signed/HxEgine-$V-android-$abi.apk" "out/HxEgine-$V-Android-$abi.apk"
           done
 
       - name: Publish

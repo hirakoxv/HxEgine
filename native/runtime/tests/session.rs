@@ -1,6 +1,6 @@
-use chesspilot_core::config::{DEFAULT_DEPTH, MAX_DEPTH, MIN_DEPTH};
-use chesspilot_runtime::ffi::{
-    chesspilot_alloc, chesspilot_free_input, chesspilot_free_response, chesspilot_request, request,
+use hxegine_core::config::{DEFAULT_DEPTH, MAX_DEPTH, MIN_DEPTH};
+use hxegine_runtime::ffi::{
+    hxegine_alloc, hxegine_free_input, hxegine_free_response, hxegine_request, request,
 };
 use serde_json::{json, Value};
 use std::{
@@ -82,11 +82,11 @@ fn depth_limits_match_the_platform_and_reject_invalid_changes() {
 
 #[test]
 #[cfg(windows)]
-#[ignore = "Requires CHESSPILOT_MODEL, CHESSPILOT_ORT and CHESSPILOT_STOCKFISH; probes native capture without sending input"]
+#[ignore = "Requires HXEGINE_MODEL, HXEGINE_ORT and HXEGINE_STOCKFISH; probes native capture without sending input"]
 fn initialized_capture_gates_play_and_failed_reload_preserves_engine() {
-    let engine = std::env::var("CHESSPILOT_STOCKFISH").unwrap();
-    let model = std::env::var("CHESSPILOT_MODEL").unwrap();
-    let runtime = std::env::var("CHESSPILOT_ORT").unwrap();
+    let engine = std::env::var("HXEGINE_STOCKFISH").unwrap();
+    let model = std::env::var("HXEGINE_MODEL").unwrap();
+    let runtime = std::env::var("HXEGINE_ORT").unwrap();
     let id = request(json!({"command":"open"})).unwrap()["session"]
         .as_u64()
         .unwrap();
@@ -112,24 +112,24 @@ fn initialized_capture_gates_play_and_failed_reload_preserves_engine() {
 #[test]
 fn ffi_handles_bad_buffers_json_utf8_and_allocations() {
     for bytes in [b"{".as_slice(), &[255u8], b"{}"] {
-        let input = chesspilot_alloc(bytes.len());
+        let input = hxegine_alloc(bytes.len());
         assert!(!input.is_null());
         unsafe {
             std::ptr::copy_nonoverlapping(bytes.as_ptr(), input, bytes.len());
-            let response = chesspilot_request(input, bytes.len());
+            let response = hxegine_request(input, bytes.len());
             let envelope: Value =
                 serde_json::from_slice(CStr::from_ptr(response).to_bytes()).unwrap();
             assert_eq!(envelope["ok"], false);
-            chesspilot_free_response(response);
-            chesspilot_free_input(input, bytes.len());
+            hxegine_free_response(response);
+            hxegine_free_input(input, bytes.len());
         }
     }
-    assert!(chesspilot_alloc(0).is_null());
-    assert!(chesspilot_alloc(1024 * 1024 + 1).is_null());
+    assert!(hxegine_alloc(0).is_null());
+    assert!(hxegine_alloc(1024 * 1024 + 1).is_null());
     unsafe {
-        let response = chesspilot_request(std::ptr::null(), 1);
+        let response = hxegine_request(std::ptr::null(), 1);
         assert!(!response.is_null());
-        chesspilot_free_response(response);
+        hxegine_free_response(response);
     }
 }
 
@@ -149,9 +149,9 @@ fn wait_idle(id: u64) -> Value {
 }
 
 #[test]
-#[ignore = "Requires CHESSPILOT_STOCKFISH for real native session integration"]
+#[ignore = "Requires HXEGINE_STOCKFISH for real native session integration"]
 fn asynchronous_engine_and_stop_invalidate_analysis() {
-    let path = std::env::var("CHESSPILOT_STOCKFISH").unwrap();
+    let path = std::env::var("HXEGINE_STOCKFISH").unwrap();
     let id = request(json!({"command":"open"})).unwrap()["session"]
         .as_u64()
         .unwrap();
@@ -182,11 +182,11 @@ fn asynchronous_engine_and_stop_invalidate_analysis() {
 }
 
 #[test]
-#[ignore = "Requires CHESSPILOT_STOCKFISH for native optimized-engine fallback"]
+#[ignore = "Requires HXEGINE_STOCKFISH for native optimized-engine fallback"]
 fn failed_optimized_engine_falls_back_without_replacing_config() {
-    let path = std::fs::canonicalize(std::env::var("CHESSPILOT_STOCKFISH").unwrap()).unwrap();
+    let path = std::fs::canonicalize(std::env::var("HXEGINE_STOCKFISH").unwrap()).unwrap();
     let directory =
-        std::env::temp_dir().join(format!("chesspilot-engine-fallback-{}", std::process::id()));
+        std::env::temp_dir().join(format!("hxegine-engine-fallback-{}", std::process::id()));
     std::fs::create_dir(&directory).unwrap();
     let config = directory.join("engine_config.txt");
     let content = "# User config\nsetoption name Hash value 16\nsetoption name Threads value 1\n";

@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 
 class DesktopPlatform {
-  static const channel = MethodChannel('chesspilot/desktop');
+  static const channel = MethodChannel('hxegine/desktop');
   static Future<void> setupWindow(bool enabled, {required int height}) async {
     try {
       await channel.invokeMethod<void>('setupWindow', {
@@ -15,7 +15,7 @@ class DesktopPlatform {
     }
   }
 
-  /// macOS: hands focus back to the app showing the board before ChessPilot clicks it.
+  /// macOS: hands focus back to the app showing the board before HxEgine clicks it.
   static Future<void> focusBoard() async {
     try {
       await channel

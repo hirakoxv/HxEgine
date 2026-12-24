@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:isolate';
 import 'dart:io';
+
 import 'package:flutter/foundation.dart';
+
 import 'android_platform.dart';
 import 'native_client.dart';
 
@@ -199,7 +201,7 @@ class PilotController extends ChangeNotifier {
     final part = File('$path.part');
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 15)
-      ..userAgent = 'ChessPilot';
+      ..userAgent = 'HxEgine';
     var ok = false;
     try {
       if (await part.exists()) await part.delete();
@@ -256,9 +258,9 @@ class PilotController extends ChangeNotifier {
   Future<Map<String, dynamic>> diagnostics() async {
     final path = _client?.path ?? NativeClient.discover().path;
     return Isolate.run(
-      () => NativeClient(
-        path,
-      ).request({'command': 'diagnostics', 'include_tail': true}),
+      () =>
+          NativeClient(path)
+              .request({'command': 'diagnostics', 'include_tail': true}),
     );
   }
 
@@ -292,11 +294,9 @@ class PilotController extends ChangeNotifier {
       final cache = env['XDG_CACHE_HOME']?.startsWith('/') == true
           ? env['XDG_CACHE_HOME']!
           : '${env['HOME']}/.cache';
-      return Directory('$cache/chesspilot/updates');
+      return Directory('$cache/hxegine/updates');
     }
-    return Directory(
-      '${Directory.systemTemp.path}${separator}chesspilot-updates',
-    );
+    return Directory('${Directory.systemTemp.path}${separator}hxegine-updates');
   }
 
   /// Why the last update didn't install, if it failed: the Windows and Mac helpers
@@ -326,7 +326,7 @@ class PilotController extends ChangeNotifier {
     }
   }
 
-  /// Desktop only: checks the file's SHA-256 and starts installing it. ChessPilot must
+  /// Desktop only: checks the file's SHA-256 and starts installing it. HxEgine must
   /// quit next so the installer can replace it.
   Future<void> installUpdate(File file, String sha256) async {
     final path = _client?.path ?? NativeClient.discover().path;
@@ -346,9 +346,9 @@ class PilotController extends ChangeNotifier {
     }
     final path = _client?.path ?? NativeClient.discover().path;
     await Isolate.run(
-      () => NativeClient(
-        path,
-      ).request({'command': 'open_release_page', 'url': url}),
+      () =>
+          NativeClient(path)
+              .request({'command': 'open_release_page', 'url': url}),
     );
   }
 

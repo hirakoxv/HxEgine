@@ -15,7 +15,7 @@ pub fn native_asset_directories() -> io::Result<Vec<PathBuf>> {
         .to_path_buf()];
     directories.push(directories[0].join("lib"));
     if cfg!(target_os = "macos") {
-        // ChessPilot.app/Contents/MacOS -> ../Frameworks (libraries) and ../Resources (model).
+        // HxEgine.app/Contents/MacOS -> ../Frameworks (libraries) and ../Resources (model).
         directories.push(directories[0].join("../Frameworks"));
         directories.push(directories[0].join("../Resources"));
     }
@@ -123,7 +123,7 @@ pub fn stockfish_install_directory(
         Some(path) if path.is_absolute() => Ok(path.to_path_buf()),
         Some(_) => Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "CHESSPILOT_ENGINE_HOME must be an absolute path",
+            "HXEGINE_ENGINE_HOME must be an absolute path",
         )),
         None => Ok(bundle.to_path_buf()),
     }
@@ -134,7 +134,7 @@ fn absolute_env(name: &str) -> Option<PathBuf> {
         .filter(|p| p.is_absolute())
 }
 pub fn user_data_directory() -> io::Result<PathBuf> {
-    if let Some(path) = absolute_env("CHESSPILOT_DATA_HOME") {
+    if let Some(path) = absolute_env("HXEGINE_DATA_HOME") {
         return Ok(path);
     }
     if cfg!(target_os = "android") {
@@ -146,18 +146,18 @@ pub fn user_data_directory() -> io::Result<PathBuf> {
     if cfg!(windows) {
         absolute_env("LOCALAPPDATA")
             .or_else(|| home.map(|p| p.join("AppData/Local")))
-            .map(|p| p.join("ChessPilot"))
+            .map(|p| p.join("HxEgine"))
     } else if cfg!(target_os = "macos") {
-        home.map(|p| p.join("Library/Application Support/ChessPilot"))
+        home.map(|p| p.join("Library/Application Support/HxEgine"))
     } else {
         absolute_env("XDG_DATA_HOME")
             .or_else(|| home.map(|p| p.join(".local/share")))
-            .map(|p| p.join("chesspilot"))
+            .map(|p| p.join("hxegine"))
     }
     .ok_or_else(|| io::Error::other("No writable application data location"))
 }
 pub fn default_config_path() -> io::Result<PathBuf> {
-    if let Some(path) = absolute_env("CHESSPILOT_DATA_HOME") {
+    if let Some(path) = absolute_env("HXEGINE_DATA_HOME") {
         let path = path.join("engine_config.txt");
         ensure_config_exists(&path)?;
         return Ok(path);
@@ -187,7 +187,7 @@ pub fn default_config_path() -> io::Result<PathBuf> {
     } else {
         absolute_env("XDG_CONFIG_HOME")
             .or_else(|| absolute_env("HOME").map(|p| p.join(".config")))
-            .map(|p| p.join("ChessPilot"))
+            .map(|p| p.join("HxEgine"))
             .ok_or_else(|| io::Error::other("No configuration directory"))?
     };
     config_file_path(portable, &user)
@@ -276,7 +276,7 @@ pub fn engine_options(text: &str) -> io::Result<Vec<String>> {
                 Some("use a whole number from 0 to 20")
             }
             "uci_chess960" if !value.trim().eq_ignore_ascii_case("false") => {
-                Some("must remain false; ChessPilot supports standard chess")
+                Some("must remain false; HxEgine supports standard chess")
             }
             "" => Some("option name is required"),
             _ => None,

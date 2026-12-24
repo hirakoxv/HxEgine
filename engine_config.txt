@@ -1,5 +1,5 @@
-# ChessPilot Stockfish configuration
-# Restart ChessPilot after editing. Existing user files are never replaced.
+# HxEgine Stockfish configuration
+# Restart HxEgine after editing. Existing user files are never replaced.
 # Threads first, then Hash (megabytes). Leave room for capture, inference and the UI.
 setoption name Threads value 2
 setoption name Hash value 256

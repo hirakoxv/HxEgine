@@ -1,4 +1,4 @@
-package io.github.otakuweber.chesspilot
+package io.github.otakuweber.hxegine
 
 import android.app.*
 import android.content.Context
@@ -34,7 +34,7 @@ class ProjectionService : Service() {
         private const val NOTIFICATION = 1
     }
     private val main = Handler(Looper.getMainLooper())
-    private val worker = HandlerThread("ChessPilot capture")
+    private val worker = HandlerThread("HxEgine capture")
     private lateinit var frames: Handler
     private var projection: MediaProjection? = null
     private var display: VirtualDisplay? = null
@@ -124,7 +124,7 @@ class ProjectionService : Service() {
         return START_NOT_STICKY
     }
     private fun start(intent: Intent) {
-        check(PilotTouchService.current != null) { "Enable ChessPilot touch control first" }
+        check(PilotTouchService.current != null) { "Enable HxEgine touch control first" }
         val token = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra("token", Intent::class.java)
             else @Suppress("DEPRECATION") (intent.getParcelableExtra("token") as? Intent)
         checkNotNull(token) { "Screen-sharing consent is missing" }
@@ -140,7 +140,7 @@ class ProjectionService : Service() {
         val source = ImageReader.newInstance(dimensions.first, dimensions.second, PixelFormat.RGBA_8888, 3)
         reader = source
         source.setOnImageAvailableListener(::captureLatestFrame, frames)
-        display = sharing.createVirtualDisplay("ChessPilot shared display", dimensions.first, dimensions.second,
+        display = sharing.createVirtualDisplay("HxEgine shared display", dimensions.first, dimensions.second,
             resources.displayMetrics.densityDpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
             source.surface, null, frames)
         frames.post(refresh)
@@ -154,7 +154,7 @@ class ProjectionService : Service() {
         )
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else @Suppress("DEPRECATION") Notification.Builder(this)
         val dashboard = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        builder.setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("ChessPilot screen sharing")
+        builder.setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("HxEgine screen sharing")
             .setContentText("Play or Auto on your shared board. Stop cancels automation.")
             .setContentIntent(dashboard).setOngoing(true)
         for ((action, label) in listOf(PLAY to "Play", STOP to "Stop moves", EXIT to "Exit")) {

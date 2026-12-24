@@ -4,7 +4,7 @@ use crate::{
     engine::{Analysis, EngineService, Score},
     vision::{BoardReader, Predictor},
 };
-use chesspilot_core::{
+use hxegine_core::{
     board::{fen_to_list, BoardGeometry, Point},
     config::{self, MoveMode, Settings},
     detection::get_fen_from_position,

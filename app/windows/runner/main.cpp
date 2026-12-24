@@ -18,7 +18,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // Initialize COM, so that it is available for use in the library and/or
   // plugins.
   ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-  ::SetCurrentProcessExplicitAppUserModelID(L"io.github.otakuweber.chesspilot");
+  ::SetCurrentProcessExplicitAppUserModelID(L"io.github.otakuweber.hxegine");
 
   flutter::DartProject project(L"data");
 
@@ -38,7 +38,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
       ratio, monitor_ready ? monitor_info.rcWork.right - monitor_info.rcWork.left : 1920.0);
   Win32Window::Size size(metrics.width, metrics.height);
   window.SetMinimumSize(Win32Window::Size(metrics.minimum_width, metrics.minimum_height));
-  if (!window.Create(L"ChessPilot", origin, size)) {
+  if (!window.Create(L"HxEgine", origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

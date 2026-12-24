@@ -1,4 +1,4 @@
-use chesspilot_core::{
+use hxegine_core::{
     board::BoardGeometry,
     detection::Detection,
     promotion::{detect_promotion_pieces, find_promotion_dialog_pieces, PromotionPiece},

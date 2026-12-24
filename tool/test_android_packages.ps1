@@ -22,7 +22,7 @@ $signer = if ($env:OS -eq 'Windows_NT') { '.bat' } else { '' }
 $tools = Join-Path $AndroidSdk 'build-tools/36.0.0'
 $certificate = $null
 foreach ($variant in $expected.Keys) {
-    $apk = Join-Path $Directory "ChessPilot-$version-android-$variant.apk"
+    $apk = Join-Path $Directory "HxEgine-$version-android-$variant.apk"
     & "$tools/apksigner$signer" verify --verbose $apk | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "APK signature validation failed: $variant" }
     $cert = (& "$tools/apksigner$signer" verify --print-certs $apk | Select-String '^Signer #1 certificate SHA-256 digest:').ToString()
@@ -31,7 +31,7 @@ foreach ($variant in $expected.Keys) {
     & "$tools/zipalign$suffix" -c -P 16 4 $apk
     if ($LASTEXITCODE -ne 0) { throw "APK alignment validation failed: $variant" }
     $package = (& "$tools/aapt$suffix" dump badging $apk | Select-String '^package:').ToString()
-    if ($package -notmatch "name='io.github.otakuweber.chesspilot'" -or $package -notmatch "versionName='$([regex]::Escape($version))'" -or $package -notmatch "versionCode='$build'") {
+    if ($package -notmatch "name='io.github.otakuweber.hxegine'" -or $package -notmatch "versionName='$([regex]::Escape($version))'" -or $package -notmatch "versionCode='$build'") {
         throw "APK identity/version mismatch: $variant"
     }
     $permissions = (& "$tools/aapt$suffix" dump permissions $apk) -join "`n"
@@ -43,7 +43,7 @@ foreach ($variant in $expected.Keys) {
         $abis = @($zip.Entries | ForEach-Object { if ($_.FullName -match '^lib/([^/]+)/') { $Matches[1] } } | Sort-Object -Unique)
         if (Compare-Object ($expected[$variant] | Sort-Object) $abis) { throw "Unexpected APK ABIs: $variant ($abis)" }
         foreach ($abi in $abis) {
-            foreach ($name in @('libflutter.so','libapp.so','libchesspilot_runtime.so','libonnxruntime.so','libstockfish.so')) {
+            foreach ($name in @('libflutter.so','libapp.so','libhxegine_runtime.so','libonnxruntime.so','libstockfish.so')) {
                 $entry = $zip.GetEntry("lib/$abi/$name")
                 if (-not $entry) { throw "Missing $abi/$name in $variant" }
                 $stream = $entry.Open()
@@ -70,7 +70,7 @@ foreach ($variant in $expected.Keys) {
                 if ($hash -ne $asset.Value) { throw "Bundled asset checksum mismatch: $($asset.Key)" }
             } finally { $sha.Dispose(); $stream.Dispose() }
         }
-        foreach ($notice in @('ChessPilot-MIT.txt','Pillow-LICENSE.txt','Stockfish-GPL-3.0.txt','Stockfish-SOURCE.txt')) {
+        foreach ($notice in @('HxEgine-MIT.txt','Pillow-LICENSE.txt','Stockfish-GPL-3.0.txt','Stockfish-SOURCE.txt')) {
             if (-not $zip.GetEntry("assets/licenses/$notice")) { throw "Missing license notice: $notice" }
         }
     } finally { $zip.Dispose() }

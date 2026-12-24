@@ -3,10 +3,10 @@ import 'dart:ffi';
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:chesspilot/desktop_platform.dart';
-import 'package:chesspilot/main.dart';
-import 'package:chesspilot/native_client.dart';
-import 'package:chesspilot/pilot_controller.dart';
+import 'package:hxegine/desktop_platform.dart';
+import 'package:hxegine/main.dart';
+import 'package:hxegine/native_client.dart';
+import 'package:hxegine/pilot_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -29,9 +29,7 @@ void main() {
   testWidgets(
     'real Windows window starts, renders, maps Play and awaits engine exit',
     (tester) async {
-      final output = Directory(
-        Platform.environment['CHESSPILOT_UI_TEST_OUTPUT']!,
-      );
+      final output = Directory(Platform.environment['HXEGINE_UI_TEST_OUTPUT']!);
       await output.create(recursive: true);
       final config = File('${output.path}/engine_config.txt');
       await config.writeAsString(
@@ -53,7 +51,7 @@ void main() {
       await tester.pumpWidget(
         RepaintBoundary(
           key: boundary,
-          child: ChessPilotApp(controller: controller),
+          child: HxEgineApp(controller: controller),
         ),
       );
       await tester.pumpAndSettle();
@@ -66,9 +64,8 @@ void main() {
                 .toImage(pixelRatio: tester.view.devicePixelRatio);
         try {
           final png = await image.toByteData(format: ui.ImageByteFormat.png);
-          await File(
-            '${output.path}/$name.png',
-          ).writeAsBytes(png!.buffer.asUint8List());
+          await File('${output.path}/$name.png')
+              .writeAsBytes(png!.buffer.asUint8List());
         } finally {
           image.dispose();
         }
@@ -95,7 +92,7 @@ void main() {
       await tester.pumpWidget(
         RepaintBoundary(
           key: boundary,
-          child: ChessPilotApp(controller: controller),
+          child: HxEgineApp(controller: controller),
         ),
       );
       await screenshot('downloader');
@@ -130,9 +127,8 @@ void main() {
       expect(controller.state!['engine_ready'], isTrue);
       expect(controller.state!['capture_ready'], isTrue);
       expect(
-        File(
-          '${File(Platform.resolvedExecutable).parent.path}/stockfish.exe',
-        ).existsSync(),
+        File('${File(Platform.resolvedExecutable).parent.path}/stockfish.exe')
+            .existsSync(),
         isTrue,
       );
       expect(find.text('Retry engine'), findsNothing);
@@ -195,9 +191,9 @@ void main() {
 
       final diagnostics = await controller.diagnostics();
       final pid = int.parse(
-        RegExp(
-          r'Stockfish started \(PID (\d+)\)',
-        ).firstMatch(diagnostics['tail'] as String)!.group(1)!,
+        RegExp(r'Stockfish started \(PID (\d+)\)')
+            .firstMatch(diagnostics['tail'] as String)!
+            .group(1)!,
       );
       final kernel32 = DynamicLibrary.open('kernel32.dll');
       final process = kernel32

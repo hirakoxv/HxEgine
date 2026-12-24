@@ -1,4 +1,4 @@
-# Build ChessPilot
+# Build HxEgine
 
 Build the Windows app on Windows, the Linux app on Linux, and the Android APK on Windows using the preparation script below. The Android recipe below is tested on Windows. The PowerShell preparation helper also handles Linux SDK tool paths; a complete Linux-hosted Android build has not been validated here.
 
@@ -24,8 +24,8 @@ cargo --version
 For a new checkout:
 
 ```sh
-git clone --single-branch --branch main https://github.com/OTAKUWeBer/ChessPilot.git ChessPilot
-cd ChessPilot
+git clone --single-branch --branch main https://github.com/hirakoxv/HxEgine.git HxEgine
+cd HxEgine
 ```
 
 `main` contains the Rust/Flutter application; `legacy-python` preserves the Python 2.x code. When migrating from a Python checkout or an older branch layout, keep that working folder and use the fresh clone above. The histories are separate; do not reset away local changes.
@@ -83,7 +83,7 @@ flutter build windows --release
 Run from `app`:
 
 ```powershell
-& ./build/windows/x64/runner/Release/chesspilot.exe
+& ./build/windows/x64/runner/Release/hxegine.exe
 ```
 
 Output: **`app/build/windows/x64/runner/Release/`**. Copy/archive the whole directory, including DLLs, `data/`, model and licenses. On startup, Stockfish is reused beside the app or downloaded into that writable folder when absent. Supply a compatible `stockfish.exe` there for offline engine setup.
@@ -96,7 +96,7 @@ Install [Inno Setup 6.3 or newer](https://jrsoftware.org/inno-setup) on the buil
 ./tool/build_windows_installer.ps1
 ```
 
-Output: **`app/build/windows/installer/ChessPilot-VERSION-windows-x64-setup.exe`**. Users run this one file and launch the app through its Start menu shortcut. The installer keeps the DLLs, Flutter data and model inside the selected installation folder. The default is per-user, without an administrator prompt; another writable folder can be selected. First launch downloads a CPU-compatible Stockfish beside the app when missing.
+Output: **`app/build/windows/installer/HxEgine-VERSION-windows-x64-setup.exe`**. Users run this one file and launch the app through its Start menu shortcut. The installer keeps the DLLs, Flutter data and model inside the selected installation folder. The default is per-user, without an administrator prompt; another writable folder can be selected. First launch downloads a CPU-compatible Stockfish beside the app when missing.
 
 This unsigned setup excludes the developer's Stockfish, options, caches and logs. Existing installed engine/settings/cache files are preserved across reinstall and uninstall. See [installation behavior](INSTALLING.md#windows-x64) and [isolated installer checks](TESTING.md#windows-installer-lifecycle). The CI installer artifact is separate from the portable ZIP.
 
@@ -116,14 +116,14 @@ bash tool/build_linux.sh
 
 If pulling fails, resolve the Git state before building; the helper does not reset or stash changes. The first SDK/toolchain setup can take longer and needs internet. Subsequent runs reuse the private pinned SDK. The helper installs/selects Rust 1.92.0, prepares the hash-checked ONNX Runtime, prints SDK/doctor information, runs pub get, builds the release bundle and packages the portable executable, AppImage, DEB and optional installer. Android/Chrome doctor warnings are not Linux build requirements. It does not run the app or send input.
 
-Report: `native/target/linux-build-report.log`. Portable release upload: **`app/build/linux/installer/ChessPilot-VERSION-linux-x86_64`**. The optional installer is **`app/build/linux/installer/ChessPilot-VERSION-linux-x64-setup.run`**. The intermediate executable at `app/build/linux/x64/release/bundle/chesspilot` requires its whole bundle; do not copy it alone into Downloads or Releases.
+Report: `native/target/linux-build-report.log`. Portable release upload: **`app/build/linux/installer/HxEgine-VERSION-linux-x86_64`**. The optional installer is **`app/build/linux/installer/HxEgine-VERSION-linux-x64-setup.run`**. The intermediate executable at `app/build/linux/x64/release/bundle/hxegine` requires its whole bundle; do not copy it alone into Downloads or Releases.
 
 If you need to run an individual Flutter command using that SDK from any working directory:
 
 ```sh
-bash /path/to/ChessPilot/tool/flutter_linux.sh --version
-bash /path/to/ChessPilot/tool/flutter_linux.sh pub get
-bash /path/to/ChessPilot/tool/flutter_linux.sh build linux --release
+bash /path/to/HxEgine/tool/flutter_linux.sh --version
+bash /path/to/HxEgine/tool/flutter_linux.sh pub get
+bash /path/to/HxEgine/tool/flutter_linux.sh build linux --release
 ```
 
 The launcher always uses `app` as the Flutter project. Do not copy generated SDK caches between Windows and Linux. The `flutter` and `dart` commands from an unrelated system installation can keep showing the old error; use the project launcher or `fvm flutter`.
@@ -173,15 +173,15 @@ cmake -P tool/prepare_desktop.cmake
 cd app
 flutter pub get
 flutter build linux --release
-./build/linux/x64/release/bundle/chesspilot
+./build/linux/x64/release/bundle/hxegine
 ```
 
-Output: **`app/build/linux/x64/release/bundle/`**. Keep its `lib/`, `data/`, model and licenses with the executable. The folder must be writable for the first automatic Stockfish installation. For offline setup, put a compatible executable named `stockfish` beside `chesspilot` and give that engine execute permission.
+Output: **`app/build/linux/x64/release/bundle/`**. Keep its `lib/`, `data/`, model and licenses with the executable. The folder must be writable for the first automatic Stockfish installation. For offline setup, put a compatible executable named `stockfish` beside `hxegine` and give that engine execute permission.
 
 To make a portable archive, from `app`:
 
 ```sh
-tar -czf ChessPilot-linux-x64.tar.gz -C build/linux/x64/release/bundle .
+tar -czf HxEgine-linux-x64.tar.gz -C build/linux/x64/release/bundle .
 ```
 
 This archive remains an optional complete portable bundle. For single-file packages, use the packaging command below. The current GTK launcher may run through XWayland even when board capture/input uses the native wlroots protocols. Keep the session's normal `XDG_RUNTIME_DIR` and `WAYLAND_DISPLAY` values; the compositor must expose screencopy and `zwlr_virtual_pointer_manager_v1`. GNOME/KDE portal-based automation is unfinished. A successful Linux build does not establish live Wayland calibration. Follow [Linux capture and gameplay checks](TESTING.md#linux-capture-and-gameplay) on the actual desktop.
@@ -200,14 +200,14 @@ Arch packaging prerequisites are `gtk3 librsvg gobject-introspection file binuti
 
 Packaging exports `NO_STRIP=1` for linuxdeploy and its GTK subprocesses because its bundled strip cannot parse modern Arch `.relr.dyn` sections. It uses the 512px Linux packaging icon; the full-resolution app logo is retained. If an older checkout reports either `.relr.dyn` strip errors or an invalid 1024px icon, update and rerun the packaging command; rebuilding Flutter is unnecessary for these packaging-only fixes.
 
-Output: **`app/build/linux/installer/ChessPilot-VERSION-linux-x64-setup.run`** and its `.sha256` sidecar. Upload the `.run` as the Linux application installer. It contains the complete native/Flutter/model payload plus GTK dependencies, adds a per-user launcher, preserves downloaded engines/configuration/cache across upgrades, and supports `-- --uninstall`. Packaging checks the bundled model, excludes maintainer engine/config/cache/logs, retains dependency notices, and embeds a SHA-256 integrity check. This is the optional per-user shell installer.
+Output: **`app/build/linux/installer/HxEgine-VERSION-linux-x64-setup.run`** and its `.sha256` sidecar. Upload the `.run` as the Linux application installer. It contains the complete native/Flutter/model payload plus GTK dependencies, adds a per-user launcher, preserves downloaded engines/configuration/cache across upgrades, and supports `-- --uninstall`. Packaging checks the bundled model, excludes maintainer engine/config/cache/logs, retains dependency notices, and embeds a SHA-256 integrity check. This is the optional per-user shell installer.
 
-The same command also outputs **`app/build/linux/installer/ChessPilot-VERSION-linux-x86_64`** plus its checksum. This is the one-file portable app: it self-extracts and runs `AppRun` directly, then cleans up its temporary application directory. Its launcher directs engine downloads and options to persistent user data. It installs no menu entry and needs no other package format. It also outputs **`ChessPilot-VERSION-linux-x86_64.AppImage`**, **`chesspilot_VERSION_amd64.deb`** and a build-info file. All four formats reuse the same payload and bundled model. AppImage uses the exact runtime boundary reported by the hash-pinned appimagetool, with no guessed offset or floating runtime download. The DEB installs under `/opt/chesspilot` and redirects writes to user data. Its glibc dependency is calculated from the bundled ELF version requirements, including curl; an Arch build cannot claim compatibility with older glibc. No Python/Pillow packaging step is needed.
+The same command also outputs **`app/build/linux/installer/HxEgine-VERSION-linux-x86_64`** plus its checksum. This is the one-file portable app: it self-extracts and runs `AppRun` directly, then cleans up its temporary application directory. Its launcher directs engine downloads and options to persistent user data. It installs no menu entry and needs no other package format. It also outputs **`HxEgine-VERSION-linux-x86_64.AppImage`**, **`hxegine_VERSION_amd64.deb`** and a build-info file. All four formats reuse the same payload and bundled model. AppImage uses the exact runtime boundary reported by the hash-pinned appimagetool, with no guessed offset or floating runtime download. The DEB installs under `/opt/hxegine` and redirects writes to user data. Its glibc dependency is calculated from the bundled ELF version requirements, including curl; an Arch build cannot claim compatibility with older glibc. No Python/Pillow packaging step is needed.
 
 Test the installer on Linux without touching your real installation:
 
 ```sh
-bash tool/test_linux_installer.sh app/build/linux/installer/*-setup.run app/build/linux/installer/ChessPilot-*-linux-x86_64
+bash tool/test_linux_installer.sh app/build/linux/installer/*-setup.run app/build/linux/installer/HxEgine-*-linux-x86_64
 bash tool/test_linux_formats.sh app/build/linux/installer/*.AppImage app/build/linux/installer/*.deb
 ```
 
@@ -223,12 +223,12 @@ cd app && flutter pub get && cd ..
 bash tool/build_macos.sh
 ```
 
-The script downloads the pinned universal ONNX Runtime, builds the Rust runtime for both Mac architectures and joins them with `lipo`, builds the Flutter app, copies the libraries into `ChessPilot.app/Contents/Frameworks` and the model into `Contents/Resources`, ad-hoc signs the app and writes `app/build/macos/ChessPilot-VERSION-macos-universal.dmg` (drag-to-Applications disk image, checked by mounting it) and a `.zip` of the same app. CI runs the same script in the `Desktop (macOS)` job.
+The script downloads the pinned universal ONNX Runtime, builds the Rust runtime for both Mac architectures and joins them with `lipo`, builds the Flutter app, copies the libraries into `HxEgine.app/Contents/Frameworks` and the model into `Contents/Resources`, ad-hoc signs the app and writes `app/build/macos/HxEgine-VERSION-macos-universal.dmg` (drag-to-Applications disk image, checked by mounting it) and a `.zip` of the same app. CI runs the same script in the `Desktop (macOS)` job.
 
 To check capture and pointer control on a real Mac (grant Screen Recording and Accessibility to your terminal first):
 
 ```bash
-CHESSPILOT_MACOS_LIVE_TEST=1 cargo test --manifest-path native/Cargo.toml --release --test macos_live -- --ignored --nocapture --test-threads 1
+HXEGINE_MACOS_LIVE_TEST=1 cargo test --manifest-path native/Cargo.toml --release --test macos_live -- --ignored --nocapture --test-threads 1
 ```
 
 ## Android ARM64 APK, built on Windows
@@ -270,7 +270,7 @@ Alternatively, use the GitHub Actions **Rust and Flutter desktop** workflow: eve
 ./tool/build_android.ps1 -AndroidSdk $env:ANDROID_SDK_ROOT
 ```
 
-Use `-Flutter C:/path/to/flutter/bin/flutter.bat` when Flutter is not on PATH. This prepares the pinned Stockfish 19 source/network, installs the three Rust targets, builds architecture-specific APKs plus one universal APK, and verifies signatures, alignment, architecture, model/network hashes and license assets. Output: **`dist/VERSION/android/ChessPilot-VERSION-android-{armv7,arm64,x86_64,universal}.apk`**. The ARMv7 APK includes 32-bit Stockfish; ARM64 includes its baseline and optional dot-product engine; x86-64 includes an SSE2-baseline engine. The universal package contains all three supported ABIs. There is no 32-bit x86 Flutter release target.
+Use `-Flutter C:/path/to/flutter/bin/flutter.bat` when Flutter is not on PATH. This prepares the pinned Stockfish 19 source/network, installs the three Rust targets, builds architecture-specific APKs plus one universal APK, and verifies signatures, alignment, architecture, model/network hashes and license assets. Output: **`dist/VERSION/android/HxEgine-VERSION-android-{armv7,arm64,x86_64,universal}.apk`**. The ARMv7 APK includes 32-bit Stockfish; ARM64 includes its baseline and optional dot-product engine; x86-64 includes an SSE2-baseline engine. The universal package contains all three supported ABIs. There is no 32-bit x86 Flutter release target.
 
 To build only ARM64 manually, the existing steps remain available below; pass `-Abis arm64-v8a` to engine preparation to avoid building the other engines.
 
@@ -312,6 +312,6 @@ Use [INSTALLING.md](INSTALLING.md) for installation and first launch. Developer 
 
 The preparation script pins ONNX Runtime 1.20.1 and verifies cached archives. If the GitHub release download fails, it uses the hash-pinned official Microsoft.ML.OnnxRuntime NuGet package through two endpoints. Runtime/model changes require real inference regression checks; dependencies do not float to latest.
 
-`-DCHESSPILOT_DESKTOP_PLATFORM=windows-x64`, `windows-arm64`, `linux-x64` or `linux-arm64` selects prepared assets before `-P`. This does not supply cross-compilers or Flutter cross-build support. `CHESSPILOT_DESKTOP_ASSETS`, `CHESSPILOT_RUST_TARGET` and `CHESSPILOT_RUST_TOOLCHAIN` select the corresponding CMake inputs. Prepared downloads remain under ignored `native/target/`; ordinary Flutter/CMake builds do not download them implicitly.
+`-DHXEGINE_DESKTOP_PLATFORM=windows-x64`, `windows-arm64`, `linux-x64` or `linux-arm64` selects prepared assets before `-P`. This does not supply cross-compilers or Flutter cross-build support. `HXEGINE_DESKTOP_ASSETS`, `HXEGINE_RUST_TARGET` and `HXEGINE_RUST_TOOLCHAIN` select the corresponding CMake inputs. Prepared downloads remain under ignored `native/target/`; ordinary Flutter/CMake builds do not download them implicitly.
 
 The Windows installer builder locates Inno Setup on PATH or in its usual installation folders; `-IsccPath` selects a custom compiler. It verifies executable version/architecture, required runtime files and model checksum before building. Installer output excludes developer-local engines, configuration, caches and logs. See the installation guide for end-user update/uninstall behavior and the test guide for payload verification.

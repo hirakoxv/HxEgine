@@ -28,7 +28,7 @@ static void desktop_method_cb(FlMethodChannel*, FlMethodCall* call, gpointer use
     } else {
       GtkWidget* window = gtk_widget_get_toplevel(GTK_WIDGET(user_data));
       const bool enabled = fl_value_get_bool(flag);
-      auto* previous = static_cast<GdkRectangle*>(g_object_get_data(G_OBJECT(window), "chesspilot-main-size"));
+      auto* previous = static_cast<GdkRectangle*>(g_object_get_data(G_OBJECT(window), "hxegine-main-size"));
       GdkDisplay* display = gtk_widget_get_display(window);
       GdkMonitor* monitor = gdk_display_get_monitor_at_window(display, gtk_widget_get_window(window));
       GdkRectangle work{0, 0, 1920, 1080};
@@ -38,14 +38,14 @@ static void desktop_method_cb(FlMethodChannel*, FlMethodCall* call, gpointer use
         previous = g_new0(GdkRectangle, 1);
         gtk_window_get_size(GTK_WINDOW(window), &previous->width, &previous->height);
         gtk_widget_get_size_request(window, &previous->x, &previous->y);
-        g_object_set_data_full(G_OBJECT(window), "chesspilot-main-size", previous, g_free);
+        g_object_set_data_full(G_OBJECT(window), "hxegine-main-size", previous, g_free);
         gtk_widget_set_size_request(window, 360, 160);
       } else if (!enabled && previous) {
         const auto wanted = fit_desktop_window({previous->width, previous->height, previous->x, previous->y},
                                                work.height * scale, scale, work.width * scale);
         gtk_widget_set_size_request(window, wanted.minimum_width, wanted.minimum_height);
         gtk_window_resize(GTK_WINDOW(window), wanted.width, wanted.height);
-        g_object_set_data_full(G_OBJECT(window), "chesspilot-main-size", nullptr, nullptr);
+        g_object_set_data_full(G_OBJECT(window), "hxegine-main-size", nullptr, nullptr);
       }
       if (enabled) {
         const auto wanted = desktop_setup_size(work.height * scale, scale, work.width * scale,
@@ -53,7 +53,7 @@ static void desktop_method_cb(FlMethodChannel*, FlMethodCall* call, gpointer use
         gtk_widget_set_size_request(window, wanted.minimum_width, wanted.minimum_height);
         gtk_window_resize(GTK_WINDOW(window), wanted.width, wanted.height);
       }
-      const char* title = enabled ? "Stockfish Downloader" : "ChessPilot";
+      const char* title = enabled ? "Stockfish Downloader" : "HxEgine";
       gtk_window_set_title(GTK_WINDOW(window), title);
       GtkWidget* bar = gtk_window_get_titlebar(GTK_WINDOW(window));
       if (bar && GTK_IS_HEADER_BAR(bar)) gtk_header_bar_set_title(GTK_HEADER_BAR(bar), title);
@@ -123,11 +123,11 @@ static void my_application_activate(GApplication* application) {
   if (use_header_bar) {
     GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());
     gtk_widget_show(GTK_WIDGET(header_bar));
-    gtk_header_bar_set_title(header_bar, "ChessPilot");
+    gtk_header_bar_set_title(header_bar, "HxEgine");
     gtk_header_bar_set_show_close_button(header_bar, TRUE);
     gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
   } else {
-    gtk_window_set_title(window, "ChessPilot");
+    gtk_window_set_title(window, "HxEgine");
   }
 
   GdkDisplay* display = gtk_widget_get_display(GTK_WIDGET(window));
@@ -143,7 +143,7 @@ static void my_application_activate(GApplication* application) {
   g_autofree gchar* executable = g_file_read_link("/proc/self/exe", nullptr);
   if (executable) {
     g_autofree gchar* directory = g_path_get_dirname(executable);
-    g_autofree gchar* icon = g_build_filename(directory, "data", "chesspilot.png", nullptr);
+    g_autofree gchar* icon = g_build_filename(directory, "data", "hxegine.png", nullptr);
     gtk_window_set_icon_from_file(window, icon, nullptr);
   }
 
@@ -169,7 +169,7 @@ static void my_application_activate(GApplication* application) {
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
   g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
   g_autoptr(FlMethodChannel) channel = fl_method_channel_new(
-      fl_engine_get_binary_messenger(fl_view_get_engine(view)), "chesspilot/desktop", FL_METHOD_CODEC(codec));
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)), "hxegine/desktop", FL_METHOD_CODEC(codec));
   fl_method_channel_set_method_call_handler(channel, desktop_method_cb, view, nullptr);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
@@ -182,7 +182,7 @@ static gboolean my_application_local_command_line(GApplication* application,
   MyApplication* self = MY_APPLICATION(application);
   for (gchar** argument = *arguments + 1; *argument != nullptr; ++argument) {
     if (g_strcmp0(*argument, "--help") == 0) {
-      g_print("Usage: chesspilot [--help]\nLocal chessboard detection and Stockfish analysis.\n");
+      g_print("Usage: hxegine [--help]\nLocal chessboard detection and Stockfish analysis.\n");
       *exit_status = 0;
       return TRUE;
     }

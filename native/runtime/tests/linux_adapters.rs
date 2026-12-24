@@ -1,5 +1,5 @@
-use chesspilot_core::{board::Point, config::MoveMode};
-use chesspilot_runtime::desktop::{
+use hxegine_core::{board::Point, config::MoveMode};
+use hxegine_runtime::desktop::{
     helper,
     input::{self, PixelPoint, Pointer},
     ppm,
@@ -108,7 +108,7 @@ fn x11_pixels_cover_stride_endianness_rgb565_and_bad_masks() {
 }
 #[test]
 fn fake_capture() {
-    let Ok(mode) = std::env::var("CHESSPILOT_CAPTURE_FIXTURE") else {
+    let Ok(mode) = std::env::var("HXEGINE_CAPTURE_FIXTURE") else {
         return;
     };
     match mode.as_str() {
@@ -128,7 +128,7 @@ fn fake_capture() {
 fn command(mode: &str) -> Command {
     let mut cmd = Command::new(std::env::current_exe().unwrap());
     cmd.args(["--exact", "fake_capture", "--nocapture"])
-        .env("CHESSPILOT_CAPTURE_FIXTURE", mode);
+        .env("HXEGINE_CAPTURE_FIXTURE", mode);
     cmd
 }
 #[test]

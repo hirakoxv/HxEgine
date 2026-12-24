@@ -1,11 +1,12 @@
 import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
-import 'package:chesspilot/pilot_controller.dart';
+import 'package:hxegine/pilot_controller.dart';
 
 /// Real network, real native runtime: choosing Maia downloads the published model,
-/// Rust checks its SHA-256 and loads it. CI sets CHESSPILOT_MAIA_LIVE=1.
+/// Rust checks its SHA-256 and loads it. CI sets HXEGINE_MAIA_LIVE=1.
 void main() {
-  final live = Platform.environment['CHESSPILOT_MAIA_LIVE'] == '1';
+  final live = Platform.environment['HXEGINE_MAIA_LIVE'] == '1';
   test(
     'choosing Maia downloads, verifies and loads the model once',
     () async {
@@ -13,7 +14,7 @@ void main() {
       addTearDown(controller.close);
       // The packaged app finds ONNX Runtime beside its executable; flutter_tester
       // does not, so CI passes the packaged copy.
-      final runtime = Platform.environment['CHESSPILOT_ORT'];
+      final runtime = Platform.environment['HXEGINE_ORT'];
       if (runtime != null) controller.addResources({'runtime_path': runtime});
       controller.configure({'engine': 'maia', 'rating': 1300});
       final progress = <double>[];
@@ -44,9 +45,7 @@ void main() {
       await waitForReady();
       expect(progress, isEmpty);
     },
-    skip: live
-        ? false
-        : 'Set CHESSPILOT_MAIA_LIVE=1 to download the real model',
+    skip: live ? false : 'Set HXEGINE_MAIA_LIVE=1 to download the real model',
     timeout: const Timeout(Duration(minutes: 12)),
   );
 }

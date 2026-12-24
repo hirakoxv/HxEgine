@@ -7,7 +7,7 @@ use jni::{
 use serde_json::json;
 use std::time::{Duration, Instant};
 #[no_mangle]
-pub extern "system" fn Java_io_github_otakuweber_chesspilot_PlatformBridge_overlay(
+pub extern "system" fn Java_io_github_otakuweber_hxegine_PlatformBridge_overlay(
     mut env: JNIEnv,
     _this: JObject,
     epoch: jlong,
@@ -25,7 +25,7 @@ pub extern "system" fn Java_io_github_otakuweber_chesspilot_PlatformBridge_overl
     }
 }
 #[no_mangle]
-pub extern "system" fn Java_io_github_otakuweber_chesspilot_PlatformBridge_gestureCurrent(
+pub extern "system" fn Java_io_github_otakuweber_hxegine_PlatformBridge_gestureCurrent(
     _env: JNIEnv,
     _this: JObject,
     epoch: jlong,
@@ -34,7 +34,7 @@ pub extern "system" fn Java_io_github_otakuweber_chesspilot_PlatformBridge_gestu
     u8::from(bridge().gesture_current(epoch as u64, id as u64))
 }
 #[no_mangle]
-pub extern "system" fn Java_io_github_otakuweber_chesspilot_PlatformBridge_takeFrameRequest(
+pub extern "system" fn Java_io_github_otakuweber_hxegine_PlatformBridge_takeFrameRequest(
     _env: JNIEnv,
     _this: JObject,
     epoch: jlong,
@@ -51,7 +51,7 @@ fn throw(env: &mut JNIEnv<'_>, error: String) {
     let _ = env.throw_new("java/lang/IllegalStateException", error);
 }
 #[no_mangle]
-pub extern "system" fn Java_io_github_otakuweber_chesspilot_PlatformBridge_request(
+pub extern "system" fn Java_io_github_otakuweber_hxegine_PlatformBridge_request(
     mut env: JNIEnv,
     _this: JObject,
     input: JString,
@@ -72,7 +72,7 @@ pub extern "system" fn Java_io_github_otakuweber_chesspilot_PlatformBridge_reque
     text(&mut env, envelope.to_string())
 }
 #[no_mangle]
-pub extern "system" fn Java_io_github_otakuweber_chesspilot_PlatformBridge_beginCapture(
+pub extern "system" fn Java_io_github_otakuweber_hxegine_PlatformBridge_beginCapture(
     mut env: JNIEnv,
     _this: JObject,
     width: jint,
@@ -92,7 +92,7 @@ pub extern "system" fn Java_io_github_otakuweber_chesspilot_PlatformBridge_begin
     }
 }
 #[no_mangle]
-pub extern "system" fn Java_io_github_otakuweber_chesspilot_PlatformBridge_frame(
+pub extern "system" fn Java_io_github_otakuweber_hxegine_PlatformBridge_frame(
     mut env: JNIEnv,
     _this: JObject,
     epoch: jlong,
@@ -146,7 +146,7 @@ pub extern "system" fn Java_io_github_otakuweber_chesspilot_PlatformBridge_frame
     }
 }
 #[no_mangle]
-pub extern "system" fn Java_io_github_otakuweber_chesspilot_PlatformBridge_invalidate(
+pub extern "system" fn Java_io_github_otakuweber_hxegine_PlatformBridge_invalidate(
     mut env: JNIEnv,
     _this: JObject,
     epoch: jlong,
@@ -158,7 +158,7 @@ pub extern "system" fn Java_io_github_otakuweber_chesspilot_PlatformBridge_inval
     }
 }
 #[no_mangle]
-pub extern "system" fn Java_io_github_otakuweber_chesspilot_PlatformBridge_inputConnected(
+pub extern "system" fn Java_io_github_otakuweber_hxegine_PlatformBridge_inputConnected(
     _env: JNIEnv,
     _this: JObject,
     connected: jboolean,
@@ -166,7 +166,7 @@ pub extern "system" fn Java_io_github_otakuweber_chesspilot_PlatformBridge_input
     bridge().input_connected(connected != 0);
 }
 #[no_mangle]
-pub extern "system" fn Java_io_github_otakuweber_chesspilot_PlatformBridge_takeGesture(
+pub extern "system" fn Java_io_github_otakuweber_hxegine_PlatformBridge_takeGesture(
     mut env: JNIEnv,
     _this: JObject,
     epoch: jlong,
@@ -177,7 +177,7 @@ pub extern "system" fn Java_io_github_otakuweber_chesspilot_PlatformBridge_takeG
     }
 }
 #[no_mangle]
-pub extern "system" fn Java_io_github_otakuweber_chesspilot_PlatformBridge_gestureResult(
+pub extern "system" fn Java_io_github_otakuweber_hxegine_PlatformBridge_gestureResult(
     _env: JNIEnv,
     _this: JObject,
     epoch: jlong,

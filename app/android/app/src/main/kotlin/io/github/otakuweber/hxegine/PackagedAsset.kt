@@ -1,4 +1,4 @@
-package io.github.otakuweber.chesspilot
+package io.github.otakuweber.hxegine
 
 import java.io.File
 import java.io.InputStream

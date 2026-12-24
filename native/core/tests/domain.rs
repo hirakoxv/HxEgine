@@ -1,6 +1,4 @@
-use chesspilot_core::{
-    board::*, config::*, fen::*, notation::*, state::*, validation::*, Color::*,
-};
+use hxegine_core::{board::*, config::*, fen::*, notation::*, state::*, validation::*, Color::*};
 const START: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
 #[test]

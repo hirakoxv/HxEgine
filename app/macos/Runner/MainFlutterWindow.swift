@@ -3,7 +3,7 @@ import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
   private var desktopChannel: FlutterMethodChannel?
-  /// The app that was in front before ChessPilot, normally the browser with the board.
+  /// The app that was in front before HxEgine, normally the browser with the board.
   private weak var boardApp: NSRunningApplication?
   private var activationObserver: NSObjectProtocol?
 
@@ -11,11 +11,11 @@ class MainFlutterWindow: NSWindow {
     let flutterViewController = FlutterViewController()
     self.contentViewController = flutterViewController
     // Same logical baseline as Windows and Linux: 380x520, at least 360x480.
-    self.title = "ChessPilot"
+    self.title = "HxEgine"
     self.contentMinSize = NSSize(width: 360, height: 480)
     self.setContentSize(NSSize(width: 380, height: 520))
     self.center()
-    // Stay above the browser like on Windows and Linux: ChessPilot clicks the board in
+    // Stay above the browser like on Windows and Linux: HxEgine clicks the board in
     // another app, which would otherwise push this window behind it. Also show it on
     // every desktop and over a full-screen browser.
     self.level = .floating
@@ -25,7 +25,7 @@ class MainFlutterWindow: NSWindow {
     RegisterGeneratedPlugins(registry: flutterViewController)
 
     let channel = FlutterMethodChannel(
-      name: "chesspilot/desktop",
+      name: "hxegine/desktop",
       binaryMessenger: flutterViewController.engine.binaryMessenger)
     channel.setMethodCallHandler { [weak self] call, result in
       switch call.method {
@@ -103,9 +103,9 @@ class MainFlutterWindow: NSWindow {
     }
   }
 
-  /// Pressing Play or Auto makes ChessPilot the active app. Some Mac browsers treat the
+  /// Pressing Play or Auto makes HxEgine the active app. Some Mac browsers treat the
   /// first click on an inactive window as "bring to front" only, so the move would be
-  /// lost; hand focus back to the board's app first. ChessPilot stays visible because
+  /// lost; hand focus back to the board's app first. HxEgine stays visible because
   /// its window floats.
   private func focusBoard(result: @escaping FlutterResult) {
     guard let app = resolveBoardApp() else {

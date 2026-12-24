@@ -1,4 +1,4 @@
-use chesspilot_runtime::resources::*;
+use hxegine_runtime::resources::*;
 use std::{
     fs,
     path::PathBuf,
@@ -13,7 +13,7 @@ struct Temp(PathBuf);
 impl Temp {
     fn new() -> Self {
         let path = std::env::temp_dir().join(format!(
-            "chesspilot-resources-{}-{}-{}",
+            "hxegine-resources-{}-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed),
             SystemTime::now()
@@ -113,9 +113,9 @@ fn local_resources_options_and_missing_assets() {
 }
 
 #[test]
-#[ignore = "Requires CHESSPILOT_BUNDLE_TEST pointing to the isolated CMake bundle fixture"]
+#[ignore = "Requires HXEGINE_BUNDLE_TEST pointing to the isolated CMake bundle fixture"]
 fn relocated_bundle_resolves_default_assets_without_checkout_paths() {
-    if std::env::var_os("CHESSPILOT_BUNDLE_CHILD").is_some() {
+    if std::env::var_os("HXEGINE_BUNDLE_CHILD").is_some() {
         let exe = std::env::current_exe().unwrap();
         let directory = exe.parent().unwrap();
         let (model, runtime) = vision_paths(None, None).unwrap();
@@ -129,7 +129,7 @@ fn relocated_bundle_resolves_default_assets_without_checkout_paths() {
         assert!(runtime.is_file());
         return;
     }
-    let directory = PathBuf::from(std::env::var_os("CHESSPILOT_BUNDLE_TEST").unwrap())
+    let directory = PathBuf::from(std::env::var_os("HXEGINE_BUNDLE_TEST").unwrap())
         .canonicalize()
         .unwrap();
     let target = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -141,9 +141,9 @@ fn relocated_bundle_resolves_default_assets_without_checkout_paths() {
         "Use an isolated bundle below native/target"
     );
     let name = if cfg!(windows) {
-        "chesspilot-resource-probe.exe"
+        "hxegine-resource-probe.exe"
     } else {
-        "chesspilot-resource-probe"
+        "hxegine-resource-probe"
     };
     let executable = directory.join(name);
     assert!(!executable.exists());
@@ -155,7 +155,7 @@ fn relocated_bundle_resolves_default_assets_without_checkout_paths() {
             "--ignored",
             "--nocapture",
         ])
-        .env("CHESSPILOT_BUNDLE_CHILD", "1")
+        .env("HXEGINE_BUNDLE_CHILD", "1")
         .status();
     fs::remove_file(executable).unwrap();
     assert!(result.unwrap().success());

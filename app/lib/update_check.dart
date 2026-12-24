@@ -7,10 +7,10 @@ const appVersion = '3.4.0';
 
 /// Only the latest published release is read; drafts and prereleases are skipped by GitHub.
 const releasesApi =
-    'https://api.github.com/repos/OTAKUWeBer/ChessPilot/releases/latest';
+    'https://api.github.com/repos/hirakoxv/HxEgine/releases/latest';
 
-/// The only pages ChessPilot opens, and the only place it downloads updates from.
-const releasePagePrefix = 'https://github.com/OTAKUWeBer/ChessPilot/releases/';
+/// The only pages HxEgine opens, and the only place it downloads updates from.
+const releasePagePrefix = 'https://github.com/hirakoxv/HxEgine/releases/';
 const downloadPrefix = '${releasePagePrefix}download/';
 
 class UpdateAsset {
@@ -216,7 +216,7 @@ UpdateAsset? assetFor(
     _ => null,
   };
   if (suffix == null) return null;
-  final name = 'ChessPilot-${update.version}$suffix';
+  final name = 'HxEgine-${update.version}$suffix';
   for (final asset in update.assets) {
     if (asset.name == name) return asset;
   }
@@ -228,7 +228,7 @@ UpdateAsset? assetFor(
 Future<UpdateInfo?> checkForUpdate({String current = appVersion}) async {
   final client = HttpClient()
     ..connectionTimeout = const Duration(seconds: 10)
-    ..userAgent = 'ChessPilot-update-check';
+    ..userAgent = 'HxEgine-update-check';
   try {
     final request = await client.getUrl(Uri.parse(releasesApi));
     request.headers.set(
@@ -276,7 +276,7 @@ Future<File> downloadUpdate(
   final part = File('${file.path}.part');
   final client = HttpClient()
     ..connectionTimeout = const Duration(seconds: 20)
-    ..userAgent = 'ChessPilot-update';
+    ..userAgent = 'HxEgine-update';
   IOSink? sink;
   // Cancel works even while the connection is stalled between chunks.
   final watch = Timer.periodic(const Duration(milliseconds: 250), (_) {

@@ -1,7 +1,7 @@
 #![cfg(windows)]
 //! Real API test owns its target window; it never clicks an existing application.
-use chesspilot_core::{board::Point, config::MoveMode};
-use chesspilot_runtime::desktop::{
+use hxegine_core::{board::Point, config::MoveMode};
+use hxegine_runtime::desktop::{
     input::windows_move,
     windows::{WindowsCapture, WindowsPointer},
     Capture,
@@ -99,7 +99,7 @@ impl Target {
         unsafe {
             let mut cursor = POINT { x: 0, y: 0 };
             assert_ne!(GetCursorPos(&mut cursor), 0);
-            let name: Vec<_> = "ChessPilot native adapter test\0".encode_utf16().collect();
+            let name: Vec<_> = "HxEgine native adapter test\0".encode_utf16().collect();
             let class = WNDCLASSW {
                 lpfnWndProc: Some(window_proc),
                 hInstance: GetModuleHandleW(null()),
@@ -164,9 +164,9 @@ impl Drop for Target {
     }
 }
 #[test]
-#[ignore = "Requires CHESSPILOT_DESKTOP_TEST=1 and an interactive Windows desktop; creates its own test window"]
+#[ignore = "Requires HXEGINE_DESKTOP_TEST=1 and an interactive Windows desktop; creates its own test window"]
 fn real_primary_capture_and_pointer_delivery_to_owned_window() {
-    assert_eq!(std::env::var("CHESSPILOT_DESKTOP_TEST").as_deref(), Ok("1"));
+    assert_eq!(std::env::var("HXEGINE_DESKTOP_TEST").as_deref(), Ok("1"));
     assert!(
         unsafe { GetAsyncKeyState(VK_LBUTTON as i32) } >= 0,
         "Release the physical mouse before the test"
@@ -254,7 +254,7 @@ fn real_primary_capture_and_pointer_delivery_to_owned_window() {
     }
     EVENTS.lock().unwrap().clear();
     let mut pointer = WindowsPointer::new().unwrap();
-    let target_point = chesspilot_runtime::desktop::return_target::ReturnTarget {
+    let target_point = hxegine_runtime::desktop::return_target::ReturnTarget {
         window: target.hwnd as u64,
         x: 40,
         y: 40,
@@ -290,7 +290,7 @@ fn real_primary_capture_and_pointer_delivery_to_owned_window() {
         .is_err());
     assert!(pointer
         .return_to_window(
-            chesspilot_runtime::desktop::return_target::ReturnTarget {
+            hxegine_runtime::desktop::return_target::ReturnTarget {
                 window: unsafe { GetDesktopWindow() } as u64,
                 ..target_point
             },

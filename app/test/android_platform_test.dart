@@ -1,10 +1,11 @@
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:chesspilot/android_platform.dart';
-import 'package:chesspilot/main.dart';
-import 'package:chesspilot/native_client.dart';
-import 'package:chesspilot/pilot_controller.dart';
+import 'package:hxegine/android_platform.dart';
+import 'package:hxegine/main.dart';
+import 'package:hxegine/native_client.dart';
+import 'package:hxegine/pilot_controller.dart';
 
 void main() {
   testWidgets(
@@ -49,7 +50,7 @@ void main() {
       await tester.pump();
       expect(first.error, isNull);
       first.configure({'depth': 22});
-      await tester.pumpWidget(ChessPilotApp(controller: first));
+      await tester.pumpWidget(HxEgineApp(controller: first));
       final depthSlider = tester.widget<Slider>(find.byType(Slider));
       expect(depthSlider.min, 8);
       expect(depthSlider.max, 30);
@@ -80,9 +81,9 @@ void main() {
         find.textContaining('App management (or See all apps)'),
         findsOneWidget,
       );
-      await tester.ensureVisible(find.text('Open ChessPilot App info'));
+      await tester.ensureVisible(find.text('Open HxEgine App info'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Open ChessPilot App info'));
+      await tester.tap(find.text('Open HxEgine App info'));
       await tester.pump();
       expect(calls, contains('appInfo'));
       await tester.ensureVisible(find.text('Open accessibility settings'));

@@ -1,0 +1,76 @@
+# HxEgine
+
+Offline chess board detection and Stockfish automation for desktop and Android.
+HxEgine reads the board from a shared screen, finds the position, asks Stockfish
+(or Maia-2 in human mode) for the move, and plays it with drag or click input.
+
+Everything during play stays on the device. A network connection is needed only
+for the one-time engine/model download and optional update checks.
+
+## Features
+
+- Local ONNX board detection from screen capture; no board images leave the device
+- Stockfish engine with configurable depth and screenshot delay
+- Maia-2 human mode with rating from Under 1100 to 2000+
+- Auto play, castling rights, drag or click move input
+- Global shortcuts on desktop and a floating control bubble on Android
+- Windows, Linux, macOS and Android builds
+
+## Download
+
+Prebuilt packages and development artifacts are published from GitHub Actions.
+See [docs/INSTALLING.md](docs/INSTALLING.md) for package names, platform notes
+and setup steps.
+
+## Build from source
+
+See [docs/BUILDING.md](docs/BUILDING.md) for the full platform toolchains.
+The short version:
+
+```sh
+git clone --single-branch --branch main https://github.com/hirakoxv/HxEgine.git HxEgine
+cd HxEgine
+cmake -P tool/prepare_desktop.cmake
+cd app
+flutter pub get
+flutter build linux --release
+```
+
+Android and desktop CI are defined in
+[.github/workflows/native.yml](.github/workflows/native.yml).
+
+## Usage
+
+1. Choose Auto, White or Black.
+2. Select Stockfish or Maia and set depth or rating.
+3. Choose drag or click move mode and castling rights.
+4. On desktop press Play next move or enable Auto next moves. On Android share
+   the display and use the floating controls.
+
+While playing, `P` plays the next move, `A` toggles Auto, `Esc` stops and goes
+back to the color screen. `←` / `→` change depth (Stockfish) or rating (Maia).
+
+## Troubleshooting and logs
+
+Open the help button in the header and choose **Diagnostics / logs**. The log
+folder path and recent records are shown there. Common checks:
+
+- Make sure the whole chessboard is visible and not covered by an overlay.
+- Verify the selected color matches the side at the bottom of the board.
+- On Linux Wayland, global shortcuts may need a compositor key binding; use the
+  in-app buttons if global keys are unavailable.
+- On Android, enable HxEgine touch control in Accessibility and allow screen
+  sharing for the capture permission.
+
+More notes live in [docs/ENGINE_CONFIG.md](docs/ENGINE_CONFIG.md) and
+[docs/TESTING.md](docs/TESTING.md).
+
+## Design
+
+The interface uses a low-glare red-charcoal palette and a compact instrument
+layout. Tokens and rules are documented in [docs/DESIGN.md](docs/DESIGN.md).
+
+## License
+
+MIT. See [LICENSE](LICENSE). Third-party notices are retained in the packaged
+`licenses/` folder and `native/runtime/third_party/`.

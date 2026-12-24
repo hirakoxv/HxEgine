@@ -16,39 +16,39 @@ class NativeClient {
   final String path;
   late final DynamicLibrary _library = DynamicLibrary.open(path);
   late final _Alloc _alloc = _library.lookupFunction<_AllocNative, _Alloc>(
-    'chesspilot_alloc',
+    'hxegine_alloc',
   );
   late final _Request _request = _library
-      .lookupFunction<_RequestNative, _Request>('chesspilot_request');
+      .lookupFunction<_RequestNative, _Request>('hxegine_request');
   late final _FreeInput _freeInput = _library
-      .lookupFunction<_FreeInputNative, _FreeInput>('chesspilot_free_input');
+      .lookupFunction<_FreeInputNative, _FreeInput>('hxegine_free_input');
   late final _FreeResponse _freeResponse = _library
       .lookupFunction<_FreeResponseNative, _FreeResponse>(
-        'chesspilot_free_response',
+        'hxegine_free_response',
       );
 
   NativeClient(this.path);
   factory NativeClient.discover() {
-    final override = Platform.environment['CHESSPILOT_LIBRARY_PATH'];
+    final override = Platform.environment['HXEGINE_LIBRARY_PATH'];
     if (override != null) return NativeClient(override);
     final name = Platform.isWindows
-        ? 'chesspilot_runtime.dll'
+        ? 'hxegine_runtime.dll'
         : Platform.isMacOS
-        ? 'libchesspilot_runtime.dylib'
-        : 'libchesspilot_runtime.so';
+        ? 'libhxegine_runtime.dylib'
+        : 'libhxegine_runtime.so';
     if (Platform.isAndroid) return NativeClient(name);
     final executableDirectory = File(Platform.resolvedExecutable).parent;
     for (final file in [
       File('${executableDirectory.path}/$name'),
       File('${executableDirectory.path}/lib/$name'),
-      // ChessPilot.app/Contents/MacOS -> Contents/Frameworks
+      // HxEgine.app/Contents/MacOS -> Contents/Frameworks
       File('${executableDirectory.path}/../Frameworks/$name'),
       File('${Directory.current.path}/../native/target/debug/$name'),
     ]) {
       if (file.existsSync()) return NativeClient(file.absolute.path);
     }
     throw StateError(
-      'ChessPilot native library is missing. Build the Rust runtime first.',
+      'HxEgine native library is missing. Build the Rust runtime first.',
     );
   }
 

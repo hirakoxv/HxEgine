@@ -14,7 +14,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-pub const LOG_FILENAME: &str = "chesspilot-native.log";
+pub const LOG_FILENAME: &str = "hxegine-native.log";
 pub const MAX_LOG_BYTES: u64 = 5 * 1024 * 1024;
 pub const BACKUP_COUNT: usize = 5;
 const MAX_RECORD: usize = 16 * 1024;
@@ -43,7 +43,7 @@ impl RotatingLog {
             .read(true)
             .write(true)
             .truncate(false)
-            .open(directory.join(".chesspilot-native.lock"))?;
+            .open(directory.join(".hxegine-native.lock"))?;
         lock.try_lock().map_err(|e| {
             io::Error::other(format!(
                 "Another logger owns this directory, or locking failed: {e}"
@@ -151,7 +151,7 @@ pub fn default_directories(
     cwd: &Path,
 ) -> Vec<PathBuf> {
     let absolute = |key: &str| environment(key).filter(|p| p.is_absolute());
-    if let Some(path) = absolute("CHESSPILOT_LOG_DIR") {
+    if let Some(path) = absolute("HXEGINE_LOG_DIR") {
         return vec![path];
     }
     if os == "android" {
@@ -161,18 +161,18 @@ pub fn default_directories(
     let primary = if os == "windows" {
         absolute("LOCALAPPDATA")
             .or_else(|| home.as_ref().map(|h| h.join("AppData/Local")))
-            .map(|h| h.join("ChessPilot/logs"))
+            .map(|h| h.join("HxEgine/logs"))
     } else if os == "macos" {
-        home.as_ref().map(|h| h.join("Library/Logs/ChessPilot"))
+        home.as_ref().map(|h| h.join("Library/Logs/HxEgine"))
     } else {
         absolute("XDG_STATE_HOME")
             .or_else(|| absolute("XDG_DATA_HOME"))
             .or_else(|| home.as_ref().map(|h| h.join(".local/share")))
-            .map(|h| h.join("chesspilot/logs"))
+            .map(|h| h.join("hxegine/logs"))
     };
     primary
         .into_iter()
-        .chain(home.map(|h| h.join(".chesspilot/logs")))
+        .chain(home.map(|h| h.join(".hxegine/logs")))
         .chain([cwd.join("logs")])
         .collect()
 }
@@ -257,7 +257,7 @@ pub fn configure(directory: Option<&Path>) -> io::Result<PathBuf> {
     let path = writer.directory.clone();
     let (tx, rx) = mpsc::sync_channel(128);
     thread::Builder::new()
-        .name("chesspilot-log".into())
+        .name("hxegine-log".into())
         .spawn(move || {
             let console = io::stderr().is_terminal();
             while let Ok(event) = rx.recv() {
@@ -300,7 +300,7 @@ pub fn configure(directory: Option<&Path>) -> io::Result<PathBuf> {
     state.directory = Some(path.clone());
     state.error = None;
     drop(state);
-    log::info!(target:"startup","ChessPilot native diagnostics; timestamps UTC; system={}",crate::cpu::system_info());
+    log::info!(target:"startup","HxEgine native diagnostics; timestamps UTC; system={}",crate::cpu::system_info());
     Ok(path)
 }
 pub fn ensure() {
@@ -445,8 +445,8 @@ pub fn open_folder() -> Result<(), String> {
         .ok_or("No writable log directory")?;
     open_external(path.as_os_str()).map_err(|e| format!("Could not open log folder: {e}"))
 }
-/// The only pages ChessPilot opens for an update.
-pub const RELEASE_PAGE_PREFIX: &str = "https://github.com/OTAKUWeBer/ChessPilot/releases/";
+/// The only pages HxEgine opens for an update.
+pub const RELEASE_PAGE_PREFIX: &str = "https://github.com/hirakoxv/HxEgine/releases/";
 /// Opens a release page of this project in the default browser; any other address is refused.
 pub fn open_release_page(url: &str) -> Result<(), String> {
     let safe = url.starts_with(RELEASE_PAGE_PREFIX)
@@ -455,7 +455,7 @@ pub fn open_release_page(url: &str) -> Result<(), String> {
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"/:.-_".contains(&b));
     if !safe {
-        return Err("Refusing to open an address that is not a ChessPilot release page".into());
+        return Err("Refusing to open an address that is not a HxEgine release page".into());
     }
     open_external(std::ffi::OsStr::new(url))
 }

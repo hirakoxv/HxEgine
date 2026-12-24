@@ -11,10 +11,10 @@ command -v dpkg-query >/dev/null || command -v pacman >/dev/null || { echo 'Pack
 pkg-config --exists gtk+-3.0 librsvg-2.0 gobject-introspection-1.0
 version="$(sed -nE 's/^version: *([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)\+[0-9]+ *$/\1/p' "$repo/app/pubspec.yaml")"
 [ -n "$version" ] || { echo 'Invalid pubspec release version.' >&2; exit 1; }
-for required in chesspilot lib/libflutter_linux_gtk.so lib/libchesspilot_runtime.so lib/libonnxruntime.so lib/libapp.so data/icudtl.dat data/flutter_assets chess_detection.onnx ChessPilot-LICENSE.txt licenses; do
+for required in hxegine lib/libflutter_linux_gtk.so lib/libhxegine_runtime.so lib/libonnxruntime.so lib/libapp.so data/icudtl.dat data/flutter_assets chess_detection.onnx HxEgine-LICENSE.txt licenses; do
   [ -e "$bundle/$required" ] || { echo "Incomplete release bundle: $required" >&2; exit 1; }
 done
-file "$bundle/chesspilot" | grep -q 'ELF 64-bit.*x86-64' || { echo 'Expected an x86-64 Linux executable.' >&2; exit 1; }
+file "$bundle/hxegine" | grep -q 'ELF 64-bit.*x86-64' || { echo 'Expected an x86-64 Linux executable.' >&2; exit 1; }
 expected="$(cut -d' ' -f1 "$repo/assets/models/chess_detection.onnx.sha256")"
 printf '%s  %s\n' "$expected" "$bundle/chess_detection.onnx" | sha256sum -c -
 mkdir -p -- "$output" "$repo/native/target/linux-packaging-tools"
@@ -42,17 +42,17 @@ trap '[[ "$work" = "$repo"/native/target/linux-package.* ]] && rm -rf -- "$work"
 appdir="$work/payload/AppDir"
 mkdir -p -- "$appdir"
 # Allowlist application files; never package the maintainer's engine, config, cache or logs.
-for item in chesspilot lib data chess_detection.onnx ChessPilot-LICENSE.txt licenses; do cp -a -- "$bundle/$item" "$appdir/"; done
+for item in hxegine lib data chess_detection.onnx HxEgine-LICENSE.txt licenses; do cp -a -- "$bundle/$item" "$appdir/"; done
 install -m 755 "$repo/packaging/linux/AppRun" "$appdir/AppRun"
 install -m 755 "$repo/packaging/linux/install.sh" "$work/payload/install.sh"
 mkdir -p "$appdir/usr/bin"
-ln -s ../../chesspilot "$appdir/usr/bin/chesspilot"
+ln -s ../../hxegine "$appdir/usr/bin/hxegine"
 # linuxdeploy's bundled strip cannot read modern Arch RELR sections; GTK subprocesses inherit this.
 export APPIMAGE_EXTRACT_AND_RUN=1 DEPLOY_GTK_VERSION=3 NO_STRIP=1
 "$tools/linuxdeploy-x86_64.AppImage" --appdir "$appdir" --deploy-deps-only "$appdir" \
   --executable "$(command -v curl)" \
-  --custom-apprun "$repo/packaging/linux/AppRun" --desktop-file "$repo/packaging/linux/chesspilot.desktop" \
-  --icon-file "$repo/packaging/linux/chesspilot.png" --plugin gtk
+  --custom-apprun "$repo/packaging/linux/AppRun" --desktop-file "$repo/packaging/linux/hxegine.desktop" \
+  --icon-file "$repo/packaging/linux/hxegine.png" --plugin gtk
 
 # Retain the distro copyright/source notices for packaged GTK and library dependencies.
 mkdir -p "$appdir/licenses/Linux-runtime"
@@ -92,44 +92,44 @@ done < <(find "$appdir" -type f \( -name '*.so*' -o -perm /111 \) -print0) |
 if [ "$(printf '%s\n' 2.35 "$minimum_glibc" | sort -V | tail -n 1)" != 2.35 ]; then
   echo "Warning: payload requires glibc $minimum_glibc. Rebuild on Ubuntu 22.04 for public releases." >&2
 fi
-installer="$output/ChessPilot-$version-linux-x64-setup.run"
-"$tools/makeself.sh" --nox11 --sha256 --nomd5 --nocrc --tar-format posix "$work/payload" "$installer" "ChessPilot $version" ./install.sh
+installer="$output/HxEgine-$version-linux-x64-setup.run"
+"$tools/makeself.sh" --nox11 --sha256 --nomd5 --nocrc --tar-format posix "$work/payload" "$installer" "HxEgine $version" ./install.sh
 sh "$installer" --check
 
 # Portable one-file app: extract, run and clean up without installing a menu entry.
-touch "$appdir/.chesspilot-portable"
-portable="$output/ChessPilot-$version-linux-x86_64"
-"$tools/makeself.sh" --nox11 --sha256 --nomd5 --nocrc --tar-format posix "$appdir" "$portable" "ChessPilot $version portable" ./AppRun
+touch "$appdir/.hxegine-portable"
+portable="$output/HxEgine-$version-linux-x86_64"
+"$tools/makeself.sh" --nox11 --sha256 --nomd5 --nocrc --tar-format posix "$appdir" "$portable" "HxEgine $version portable" ./AppRun
 sh "$portable" --check
 
 # Reuse the pinned tool's own runtime at its reported ELF boundary; no floating download.
 runtime_offset="$("$tools/appimagetool-x86_64.AppImage" --appimage-offset)"
 [[ "$runtime_offset" =~ ^[0-9]+$ && "$runtime_offset" -gt 0 ]] || { echo 'Invalid AppImage runtime offset.' >&2; exit 1; }
 head -c "$runtime_offset" "$tools/appimagetool-x86_64.AppImage" > "$work/runtime-x86_64"
-appimage="$output/ChessPilot-$version-linux-x86_64.AppImage"
+appimage="$output/HxEgine-$version-linux-x86_64.AppImage"
 ARCH=x86_64 "$tools/appimagetool-x86_64.AppImage" --runtime-file "$work/runtime-x86_64" "$appdir" "$appimage"
 
 debroot="$work/deb"
 mkdir -p "$debroot/opt" "$debroot/DEBIAN" "$debroot/usr/bin" \
   "$debroot/usr/share/applications" "$debroot/usr/share/icons/hicolor/512x512/apps" \
-  "$debroot/usr/share/doc/chesspilot"
-cp -a "$appdir" "$debroot/opt/chesspilot"
-printf '#!/bin/sh\nexec /opt/chesspilot/AppRun "$@"\n' > "$debroot/usr/bin/chesspilot"
-chmod 755 "$debroot/usr/bin/chesspilot"
-install -m 644 "$repo/packaging/linux/chesspilot.desktop" "$debroot/usr/share/applications/io.github.otakuweber.chesspilot.desktop"
-install -m 644 "$repo/packaging/linux/chesspilot.png" "$debroot/usr/share/icons/hicolor/512x512/apps/chesspilot.png"
-install -m 644 "$repo/LICENSE" "$debroot/usr/share/doc/chesspilot/copyright"
+  "$debroot/usr/share/doc/hxegine"
+cp -a "$appdir" "$debroot/opt/hxegine"
+printf '#!/bin/sh\nexec /opt/hxegine/AppRun "$@"\n' > "$debroot/usr/bin/hxegine"
+chmod 755 "$debroot/usr/bin/hxegine"
+install -m 644 "$repo/packaging/linux/hxegine.desktop" "$debroot/usr/share/applications/io.github.otakuweber.hxegine.desktop"
+install -m 644 "$repo/packaging/linux/hxegine.png" "$debroot/usr/share/icons/hicolor/512x512/apps/hxegine.png"
+install -m 644 "$repo/LICENSE" "$debroot/usr/share/doc/hxegine/copyright"
 # Debian sorts prereleases before the corresponding stable version.
 debversion="${version/-/~}"
 cat > "$debroot/DEBIAN/control" <<EOF
-Package: chesspilot
+Package: hxegine
 Version: $debversion
 Section: games
 Priority: optional
 Architecture: amd64
 Installed-Size: $(du -sk "$debroot" | cut -f1)
 Maintainer: Weber <137557891+OTAKUWeBer@users.noreply.github.com>
-Homepage: https://github.com/OTAKUWeBer/ChessPilot
+Homepage: https://github.com/hirakoxv/HxEgine
 Depends: bash, libc6 (>= $minimum_glibc), libstdc++6 (>= 12), libgcc-s1, libgl1, libegl1, libx11-6
 Description: Local chessboard detection and Stockfish analysis
  Detect on-screen boards, analyze positions and control moves locally.
@@ -138,10 +138,10 @@ Description: Local chessboard detection and Stockfish analysis
 EOF
 find "$debroot" -type d -exec chmod 755 {} +
 chmod 644 "$debroot/DEBIAN/control"
-deb="$output/chesspilot_${debversion}_amd64.deb"
+deb="$output/hxegine_${debversion}_amd64.deb"
 dpkg-deb --build --root-owner-group "$debroot" "$deb"
 
-info="$output/ChessPilot-$version-linux-build-info.txt"
+info="$output/HxEgine-$version-linux-build-info.txt"
 printf 'Version: %s\nPackaging revision: %s\nMinimum glibc: %s\nBuild host: %s\n' \
   "$version" "$(git -C "$repo" rev-parse HEAD)" "$minimum_glibc" "$(uname -srmo)" > "$info"
 for artifact in "$installer" "$portable" "$appimage" "$deb" "$info"; do

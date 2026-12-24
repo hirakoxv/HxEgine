@@ -1,8 +1,9 @@
 import 'dart:convert';
+
 import 'package:flutter/services.dart';
 
 class AndroidPlatform {
-  static const channel = MethodChannel('chesspilot/android');
+  static const channel = MethodChannel('hxegine/android');
   Future<Map<String, dynamic>> connect() async =>
       jsonDecode((await channel.invokeMethod<String>('connect'))!)
           as Map<String, dynamic>;

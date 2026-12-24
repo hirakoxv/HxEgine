@@ -1,12 +1,12 @@
-//! Installs a downloaded ChessPilot update the same way the user first installed it.
+//! Installs a downloaded HxEgine update the same way the user first installed it.
 //!
 //! The app downloads the release file; this module refuses it unless its SHA-256 matches
 //! the digest GitHub published for that asset, then hands it to the right installer.
-//! Files are swapped only after ChessPilot has exited, by a small helper that waits for
+//! Files are swapped only after HxEgine has exited, by a small helper that waits for
 //! this process, and the app is reopened afterwards.
 use std::path::{Path, PathBuf};
 
-/// How this copy of ChessPilot was installed; decides which release file fits.
+/// How this copy of HxEgine was installed; decides which release file fits.
 pub fn install_kind() -> &'static str {
     let exe = std::env::current_exe().ok();
     kind_for(exe.as_deref(), std::env::var_os("APPIMAGE").is_some())
@@ -44,7 +44,7 @@ fn kind_for(exe: Option<&Path>, appimage: bool) -> &'static str {
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")));
         // current_exe() is fully resolved; resolve the data folder too (it may be a link).
         let data = data.map(|d| d.canonicalize().unwrap_or(d));
-        if data.is_some_and(|d| exe.starts_with(d.join("chesspilot"))) {
+        if data.is_some_and(|d| exe.starts_with(d.join("hxegine"))) {
             return "linux-run";
         }
         // The one-file portable app runs from a temporary folder and cannot find itself.
@@ -53,7 +53,7 @@ fn kind_for(exe: Option<&Path>, appimage: bool) -> &'static str {
     "unsupported"
 }
 
-/// `.../ChessPilot.app/Contents/MacOS/ChessPilot` to `.../ChessPilot.app`.
+/// `.../HxEgine.app/Contents/MacOS/HxEgine` to `.../HxEgine.app`.
 fn macos_bundle(exe: &Path) -> Option<PathBuf> {
     let bundle = exe.parent()?.parent()?.parent()?;
     (bundle.extension()? == "app").then(|| bundle.to_path_buf())
@@ -79,14 +79,14 @@ fn private_folder(_: &Path) -> Result<(), String> {
 }
 
 /// Checks the download, then starts installing it. On success the caller must quit
-/// ChessPilot promptly: the helper waits for this process to end before replacing it.
+/// HxEgine promptly: the helper waits for this process to end before replacing it.
 pub fn apply(path: &Path, sha256: &str) -> Result<(), String> {
     let name = path
         .file_name()
         .and_then(|n| n.to_str())
         .ok_or("Invalid update file")?;
     let plain_file = std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_file());
-    if !name.starts_with("ChessPilot-") || !plain_file {
+    if !name.starts_with("HxEgine-") || !plain_file {
         return Err("Invalid update file".into());
     }
     private_folder(path.parent().ok_or("Invalid update file")?)?;
@@ -107,10 +107,10 @@ pub fn apply(path: &Path, sha256: &str) -> Result<(), String> {
         "linux-appimage" => ".AppImage",
         "linux-deb" => ".deb",
         "linux-run" => "-Linux-Setup.run",
-        _ => return Err("This copy of ChessPilot cannot update itself".into()),
+        _ => return Err("This copy of HxEgine cannot update itself".into()),
     };
     if !name.ends_with(suffix) {
-        return Err("This update file does not match how ChessPilot is installed".into());
+        return Err("This update file does not match how HxEgine is installed".into());
     }
     log::info!(target:"update", "Installing {name} ({kind})");
     platform::apply(kind, path)
@@ -120,10 +120,10 @@ pub fn apply(path: &Path, sha256: &str) -> Result<(), String> {
 mod platform {
     use std::{os::windows::process::CommandExt, path::Path, process::Command};
     /// CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP: no console flashes (robocopy is a
-    /// console program) and the helper is not tied to ChessPilot's console group.
+    /// console program) and the helper is not tied to HxEgine's console group.
     const HIDDEN: u32 = 0x0800_0000 | 0x0000_0200;
-    /// Waits for ChessPilot to exit, copies the new files over the old ones and reopens
-    /// the app. If ChessPilot never exits it changes nothing, so no second copy starts.
+    /// Waits for HxEgine to exit, copies the new files over the old ones and reopens
+    /// the app. If HxEgine never exits it changes nothing, so no second copy starts.
     ///
     /// The new copy is built next to the old one and swapped in with two renames, so a
     /// failure at any point leaves the old copy whole.
@@ -136,8 +136,8 @@ $parent = [IO.Path]::GetDirectoryName($Dir)
 Set-Location -LiteralPath $parent
 [Environment]::CurrentDirectory = $parent
 $id = [guid]::NewGuid()
-$stage = Join-Path $parent ".chesspilot-new-$id"
-$backup = ".chesspilot-old-$id"
+$stage = Join-Path $parent ".hxegine-new-$id"
+$backup = ".hxegine-old-$id"
 # Antivirus or search indexing can hold a fresh file for a moment: try again for ~5 s.
 function Retry([scriptblock]$Step) {
   for ($i = 1; ; $i++) {
@@ -150,7 +150,7 @@ try {
   $source = $stage
   $inner = @(Get-ChildItem -LiteralPath $stage)
   if ($inner.Count -eq 1 -and $inner[0].PSIsContainer) { $source = $inner[0].FullName }
-  if (-not (Test-Path -LiteralPath (Join-Path $source 'chesspilot.exe'))) { throw 'The update has no chesspilot.exe' }
+  if (-not (Test-Path -LiteralPath (Join-Path $source 'hxegine.exe'))) { throw 'The update has no hxegine.exe' }
   # Bring along files the old copy keeps beside itself, such as the downloaded engine.
   robocopy $Dir $source /E /XC /XN /XO /R:2 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
   if ($LASTEXITCODE -ge 8) { throw "Copy failed ($LASTEXITCODE)" }
@@ -195,7 +195,7 @@ try {
     }
     pub fn apply(kind: &str, file: &Path) -> Result<(), String> {
         if kind == "windows-setup" {
-            // The setup closes ChessPilot, updates it in place and starts it again.
+            // The setup closes HxEgine, updates it in place and starts it again.
             Command::new(file)
                 .args([
                     "/SILENT",
@@ -211,11 +211,11 @@ try {
         }
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         let dir = exe.parent().ok_or("Unknown app folder")?;
-        // Find out now, while ChessPilot is still open, whether the update can be
+        // Find out now, while HxEgine is still open, whether the update can be
         // built next to the app folder.
         let parent = dir.parent().ok_or("Unknown app folder")?;
         for folder in [dir, parent] {
-            let probe = folder.join(".chesspilot-update-check");
+            let probe = folder.join(".hxegine-update-check");
             std::fs::write(&probe, b"").map_err(|_| {
                 format!(
                     "{} is not writable; download the update instead",
@@ -261,12 +261,12 @@ mod platform {
         path::Path,
         process::{Command, Stdio},
     };
-    /// Runs `script` in its own process group so it outlives ChessPilot.
+    /// Runs `script` in its own process group so it outlives HxEgine.
     fn detached(script: &str, args: &[&std::ffi::OsStr]) -> Result<(), String> {
         Command::new("/bin/sh")
             .arg("-c")
             .arg(script)
-            .arg("chesspilot-update")
+            .arg("hxegine-update")
             .arg(std::process::id().to_string())
             .args(args)
             .stdin(Stdio::null())
@@ -281,9 +281,9 @@ mod platform {
     #[cfg(target_os = "macos")]
     pub fn apply(_: &str, file: &Path) -> Result<(), String> {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        let app = super::macos_bundle(&exe).ok_or("ChessPilot is not running from an app")?;
+        let app = super::macos_bundle(&exe).ok_or("HxEgine is not running from an app")?;
         let parent = app.parent().ok_or("Unknown app folder")?;
-        let probe = parent.join(".chesspilot-update-check");
+        let probe = parent.join(".hxegine-update-check");
         std::fs::write(&probe, b"").map_err(|_| {
             format!(
                 "{} is not writable; download the update instead",
@@ -295,10 +295,10 @@ mod platform {
             + r#"dmg=$2; app=$3; new="$app.new.$$"; old="$app.old.$$"
 # Never fail silently: the reopened app reads this and tells the user.
 fail() { printf '%s\n' "$1" > "$(dirname "$dmg")/update-failed.txt"; }
-mnt=$(mktemp -d /tmp/chesspilot-update.XXXXXX) || { fail "Could not make a temporary folder"; open "$app"; exit 1; }
+mnt=$(mktemp -d /tmp/hxegine-update.XXXXXX) || { fail "Could not make a temporary folder"; open "$app"; exit 1; }
 if hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$mnt" "$dmg" >/dev/null; then
   rm -rf "$new" "$old"
-  ditto "$mnt/ChessPilot.app" "$new"; copied=$?
+  ditto "$mnt/HxEgine.app" "$new"; copied=$?
   hdiutil detach "$mnt" -quiet
   if [ $copied -eq 0 ] && codesign --verify --deep "$new" 2>/dev/null; then
     if mv "$app" "$old"; then
@@ -388,10 +388,9 @@ mod tests {
     use super::*;
     #[test]
     fn a_file_that_does_not_match_its_checksum_is_refused_and_deleted() {
-        let dir =
-            std::env::temp_dir().join(format!("chesspilot-update-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("hxegine-update-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("ChessPilot-9.9.9-Windows-Setup.exe");
+        let file = dir.join("HxEgine-9.9.9-Windows-Setup.exe");
         std::fs::write(&file, b"not the real installer").unwrap();
         let wrong = format!("sha256:{}", "0".repeat(64));
         assert!(apply(&file, &wrong).unwrap_err().contains("checksum"));
@@ -402,21 +401,21 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
     #[test]
-    fn the_install_kind_follows_where_chesspilot_runs_from() {
+    fn the_install_kind_follows_where_hxegine_runs_from() {
         if cfg!(windows) {
             assert_eq!(
-                kind_for(Some(Path::new(r"C:\nowhere\chesspilot.exe")), false),
+                kind_for(Some(Path::new(r"C:\nowhere\hxegine.exe")), false),
                 "windows-portable"
             );
         }
         if cfg!(target_os = "linux") {
             assert_eq!(kind_for(Some(Path::new("/x/y")), true), "linux-appimage");
             assert_eq!(
-                kind_for(Some(Path::new("/usr/lib/chesspilot/chesspilot")), false),
+                kind_for(Some(Path::new("/usr/lib/hxegine/hxegine")), false),
                 "linux-deb"
             );
             assert_eq!(
-                kind_for(Some(Path::new("/tmp/selfgz1/chesspilot")), false),
+                kind_for(Some(Path::new("/tmp/selfgz1/hxegine")), false),
                 "linux-portable"
             );
         }
@@ -424,7 +423,7 @@ mod tests {
             assert_eq!(
                 kind_for(
                     Some(Path::new(
-                        "/Applications/ChessPilot.app/Contents/MacOS/ChessPilot"
+                        "/Applications/HxEgine.app/Contents/MacOS/HxEgine"
                     )),
                     false
                 ),

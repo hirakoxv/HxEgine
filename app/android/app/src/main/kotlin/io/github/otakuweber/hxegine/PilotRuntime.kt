@@ -1,4 +1,4 @@
-package io.github.otakuweber.chesspilot
+package io.github.otakuweber.hxegine
 
 import android.content.Context
 import org.json.JSONObject
@@ -14,7 +14,7 @@ object PilotRuntime {
     private var initialization = JSONObject()
 
     @Synchronized fun connect(context: Context): String {
-        check(!closing) { "ChessPilot is stopping. Open it again in a moment." }
+        check(!closing) { "HxEgine is stopping. Open it again in a moment." }
         if (session == null) {
             // App-private storage is provided explicitly; Android has no desktop HOME/XDG root.
             val logging=JSONObject(PlatformBridge.request(JSONObject().put("command","configure_diagnostics")
@@ -38,7 +38,7 @@ object PilotRuntime {
             val engine=if(dotprod) "libstockfish_dotprod.so" else "libstockfish.so"
             val config = File(context.filesDir, "engine_config.txt")
             if (!config.exists()) config.writeText(
-                "# ChessPilot Engine Configuration\nsetoption name Hash value 128\nsetoption name Threads value 2\n"
+                "# HxEgine Engine Configuration\nsetoption name Hash value 128\nsetoption name Threads value 2\n"
             )
             initialization = JSONObject()
                 .put("engine_path", "$native/$engine")
@@ -64,7 +64,7 @@ object PilotRuntime {
         return reply.getJSONObject("result")
     }
     @Synchronized fun command(name: String, values: JSONObject = JSONObject()): JSONObject {
-        val id = checkNotNull(session) { "Open ChessPilot before starting automation" }
+        val id = checkNotNull(session) { "Open HxEgine before starting automation" }
         values.put("command", name).put("session", id)
         return envelope(values)
     }
@@ -87,7 +87,7 @@ object PilotRuntime {
         if (closing) { done(null); return }
         closing = true
         val id = session
-        stopCapture("ChessPilot stopped")
+        stopCapture("HxEgine stopped")
         session = null
         context.stopService(android.content.Intent(context, ProjectionService::class.java))
         Thread({
@@ -99,14 +99,14 @@ object PilotRuntime {
             closing = false
             android.os.Handler(android.os.Looper.getMainLooper()).post {
                 if (error != null) {
-                    platformError = "Could not stop ChessPilot: ${error.message}"
+                    platformError = "Could not stop HxEgine: ${error.message}"
                     done(platformError)
                 } else {
                     done(null)
                     context.getSystemService(android.app.ActivityManager::class.java).appTasks.forEach { it.finishAndRemoveTask() }
                 }
             }
-        }, "ChessPilot shutdown").start()
+        }, "HxEgine shutdown").start()
     }
     fun status(): Map<String, Any?> = mapOf(
         "touch" to (PilotTouchService.current != null),

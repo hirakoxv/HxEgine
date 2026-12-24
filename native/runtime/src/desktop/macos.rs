@@ -150,8 +150,8 @@ extern "C" {
     fn AXUIElementSetMessagingTimeout(element: Ref, timeout_in_seconds: f32) -> i32;
 }
 
-pub const SCREEN_RECORDING_HELP: &str = "Allow ChessPilot in System Settings > Privacy & Security > Screen Recording, then quit and reopen ChessPilot. If it is already on (for example after an update), remove ChessPilot from the list with the minus button and add it again";
-pub const ACCESSIBILITY_HELP: &str = "Allow ChessPilot in System Settings > Privacy & Security > Accessibility so it can move the mouse, then try again. If it is already on (for example after an update), remove ChessPilot from the list with the minus button and add it again";
+pub const SCREEN_RECORDING_HELP: &str = "Allow HxEgine in System Settings > Privacy & Security > Screen Recording, then quit and reopen HxEgine. If it is already on (for example after an update), remove HxEgine from the list with the minus button and add it again";
+pub const ACCESSIBILITY_HELP: &str = "Allow HxEgine in System Settings > Privacy & Security > Accessibility so it can move the mouse, then try again. If it is already on (for example after an update), remove HxEgine from the list with the minus button and add it again";
 
 /// Releases a CoreFoundation-style reference when it leaves scope.
 struct Owned(Ref, unsafe extern "C" fn(Ref));

@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:chesspilot/update_check.dart';
+import 'package:hxegine/update_check.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Map<String, Object?> release(String tag, {String? url, bool pre = false}) => {
@@ -34,10 +34,10 @@ void main() {
 
   test('the notice never points anywhere but this project', () {
     for (final url in [
-      'https://evil.example/OTAKUWeBer/ChessPilot/releases/tag/v9.0.0',
-      'http://github.com/OTAKUWeBer/ChessPilot/releases/tag/v9.0.0',
-      'https://github.com/someone-else/ChessPilot/releases/tag/v9.0.0',
-      'https://github.com.evil.example/OTAKUWeBer/ChessPilot/releases/',
+      'https://evil.example/hirakoxv/HxEgine/releases/tag/v9.0.0',
+      'http://github.com/hirakoxv/HxEgine/releases/tag/v9.0.0',
+      'https://github.com/someone-else/HxEgine/releases/tag/v9.0.0',
+      'https://github.com.evil.example/hirakoxv/HxEgine/releases/',
     ]) {
       expect(
         updateFrom(release('v9.0.0', url: url), '3.2.0'),
@@ -69,14 +69,13 @@ void main() {
       'assets': [
         for (final n in names)
           {
-            'name': 'ChessPilot-3.2.1-$n',
-            'browser_download_url':
-                '${downloadPrefix}v3.2.1/ChessPilot-3.2.1-$n',
+            'name': 'HxEgine-3.2.1-$n',
+            'browser_download_url': '${downloadPrefix}v3.2.1/HxEgine-3.2.1-$n',
             'size': 10,
             'digest': 'sha256:${'a' * 64}',
           },
         {
-          'name': 'ChessPilot-3.2.1-Windows-Setup.exe',
+          'name': 'HxEgine-3.2.1-Windows-Setup.exe',
           'browser_download_url': 'https://evil.example/x.exe',
           'size': 10,
           'digest': 'sha256:${'b' * 64}',
@@ -121,10 +120,10 @@ void main() {
           ..close();
       });
       final folder = await Directory.systemTemp.createTemp(
-        'chesspilot-update-test',
+        'hxegine-update-test',
       );
       UpdateAsset asset(String path) => UpdateAsset(
-        'ChessPilot-9.9.9-Linux.AppImage',
+        'HxEgine-9.9.9-Linux.AppImage',
         'http://127.0.0.1:${server.port}$path',
         10,
         'sha256:${'a' * 64}',
@@ -169,7 +168,7 @@ void main() {
       File('../docs/releases/3.3.2.md').readAsStringSync(),
     );
     expect(notes.first.style, NoteStyle.text);
-    expect(notes.first.text, startsWith('ChessPilot 3.3.2 keeps Auto going'));
+    expect(notes.first.text, startsWith('HxEgine 3.3.2 keeps Auto going'));
     expect(
       notes,
       contains(

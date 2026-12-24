@@ -1,5 +1,5 @@
-#ifndef CHESSPILOT_DESKTOP_WINDOW_SIZE_H_
-#define CHESSPILOT_DESKTOP_WINDOW_SIZE_H_
+#ifndef HXEGINE_DESKTOP_WINDOW_SIZE_H_
+#define HXEGINE_DESKTOP_WINDOW_SIZE_H_
 #include <algorithm>
 #include <cmath>
 #include <limits>

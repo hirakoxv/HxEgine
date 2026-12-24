@@ -1,12 +1,12 @@
 name: "💡 Feature Request"
-description: "Suggest an idea or enhancement for ChessPilot"
+description: "Suggest an idea or enhancement for HxEgine"
 title: "[Feature]: "
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
       value: |
-        Have an idea to improve ChessPilot? We'd love to hear it!
+        Have an idea to improve HxEgine? We'd love to hear it!
 
   - type: textarea
     id: problem
@@ -21,7 +21,7 @@ body:
     id: solution
     attributes:
       label: Proposed Solution / Enhancement
-      description: Describe what you would like ChessPilot to do and how it should work.
+      description: Describe what you would like HxEgine to do and how it should work.
       placeholder: "Describe the desired feature..."
     validations:
       required: true

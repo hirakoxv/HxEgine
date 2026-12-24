@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=ChessPilot
+Name=HxEgine
 Comment=Local chessboard detection and Stockfish analysis
-Exec=chesspilot
-Icon=chesspilot
+Exec=hxegine
+Icon=hxegine
 Terminal=false
 Categories=Game;BoardGame;
-StartupWMClass=io.github.otakuweber.chesspilot
+StartupWMClass=io.github.otakuweber.hxegine

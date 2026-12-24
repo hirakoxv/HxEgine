@@ -1,5 +1,5 @@
 //! Desktop gesture sequencing; OS delivery is not board verification.
-use chesspilot_core::{board::Point, config::MoveMode};
+use hxegine_core::{board::Point, config::MoveMode};
 use std::{
     collections::hash_map::RandomState,
     fmt,
