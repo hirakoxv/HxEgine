@@ -72,7 +72,7 @@ jobs:
           retention-days: 7
   macos:
     name: Desktop (macOS)
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 50
     env:
       RUSTUP_TOOLCHAIN: 1.92.0
