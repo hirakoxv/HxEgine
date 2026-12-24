@@ -79,3 +79,7 @@ stockfish
 stockfish.exe
 chess_detection.onnx
 !/assets/models/chess_detection.onnx
+
+# Keep the Android Stockfish source recipe tracked; downloaded binaries stay ignored.
+!tool/stockfish/
+!tool/stockfish/**
