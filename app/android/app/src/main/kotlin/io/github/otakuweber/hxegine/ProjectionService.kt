@@ -154,7 +154,7 @@ class ProjectionService : Service() {
         )
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else @Suppress("DEPRECATION") Notification.Builder(this)
         val dashboard = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        builder.setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("HxEgine screen sharing")
+        builder.setSmallIcon(R.drawable.ic_stat_hxegine).setColor(0xFFC94A40.toInt()).setContentTitle("HxEgine screen sharing")
             .setContentText("Play or Auto on your shared board. Stop cancels automation.")
             .setContentIntent(dashboard).setOngoing(true)
         for ((action, label) in listOf(PLAY to "Play", STOP to "Stop moves", EXIT to "Exit")) {

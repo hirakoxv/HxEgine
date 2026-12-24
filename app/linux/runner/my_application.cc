@@ -53,7 +53,7 @@ static void desktop_method_cb(FlMethodChannel*, FlMethodCall* call, gpointer use
         gtk_widget_set_size_request(window, wanted.minimum_width, wanted.minimum_height);
         gtk_window_resize(GTK_WINDOW(window), wanted.width, wanted.height);
       }
-      const char* title = enabled ? "Stockfish Downloader" : "HxEgine";
+      const char* title = enabled ? "HxEgine Setup" : "HxEgine";
       gtk_window_set_title(GTK_WINDOW(window), title);
       GtkWidget* bar = gtk_window_get_titlebar(GTK_WINDOW(window));
       if (bar && GTK_IS_HEADER_BAR(bar)) gtk_header_bar_set_title(GTK_HEADER_BAR(bar), title);
@@ -155,7 +155,7 @@ static void my_application_activate(GApplication* application) {
   GdkRGBA background_color;
   // Background defaults to black, override it here if necessary, e.g. #00000000
   // for transparent.
-  gdk_rgba_parse(&background_color, "#000000");
+  gdk_rgba_parse(&background_color, "#171011");
   fl_view_set_background_color(view, &background_color);
   gtk_widget_show(GTK_WIDGET(view));
   gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
