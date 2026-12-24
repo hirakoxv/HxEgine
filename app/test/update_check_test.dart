@@ -89,8 +89,9 @@ void main() {
       UpdateNote(NoteStyle.bullet, 'Fixed Mac clicks'),
       UpdateNote(NoteStyle.bullet, 'Docs'),
     ]);
+    const releasePrefix = 'HxEgine-3.2.1-';
     String? pick(String kind, [String abi = '']) =>
-        assetFor(update, kind, abi: abi)?.name.substring(17);
+        assetFor(update, kind, abi: abi)?.name.substring(releasePrefix.length);
     expect(pick('windows-setup'), 'Windows-Setup.exe');
     expect(assetFor(update, 'windows-setup')!.url, startsWith(downloadPrefix));
     expect(pick('windows-portable'), 'Windows-Portable.zip');
