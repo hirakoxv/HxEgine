@@ -128,12 +128,9 @@ impl Analyzer for HumanPlayer<'_> {
             .map_err(|e| e.to_string())?;
         let best = self
             .engine
-            .get_best_move_with_candidates(
-                self.check_depth,
-                fen,
-                cancelled,
-                &mut |depth, score, _| progress(depth, score, &[]),
-            )
+            .get_best_move(self.check_depth, fen, cancelled, &mut |depth, score| {
+                progress(depth, score, &[])
+            })
             .map_err(|e| e.to_string())?;
         if legal.is_empty() || best.best_move.is_none() {
             // Mate or stalemate on the board: Stockfish's result says which.
