@@ -27,7 +27,7 @@ For play that feels human, choose **Maia** in the app rather than lowering Stock
 | `Skill Level` | Weaker practice play, 0–20 | 20 is full strength; omitted by default |
 | `UCI_LimitStrength` / `UCI_Elo` | Approximate strength targeting | Use the range advertised by your installed engine; disable limiting for full strength |
 | `SyzygyPath` | Local endgame tablebases | Requires separately supplied tablebases and storage |
-| `MultiPV` | Additional analysis lines | Keep 1 for normal automation; higher values add work. Only the primary line updates the app's score |
+| `MultiPV` | Additional analysis lines | The app requests 3 root moves for live arrows and stockfish analysis; higher values add work. Only the primary line updates the app's main score |
 | `UCI_Chess960` | Chess960 variant | Must remain false: this app currently supports standard chess |
 
 Configuration accepts `setoption name ...` lines, blank lines and `#` comments. Arbitrary UCI commands, embedded control characters, oversized configs and malformed supported numeric settings are rejected. Unknown engine-specific options are passed to Stockfish; an option's presence here does not guarantee your engine supports it. The installed engine's `uci` response is authoritative.

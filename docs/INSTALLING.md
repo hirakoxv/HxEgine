@@ -149,7 +149,7 @@ All require Android 7 / API 24 or newer. Flutter release builds do not support 3
 2. Open HxEgine and choose your color. Enable **HxEgine touch control** in Android Accessibility when prompted; this lets the app tap and drag pieces.
 3. Choose **Share entire display** and approve Android's screen-sharing consent. Sharing only one app can prevent the detector/input coordinates from matching the display.
 4. Allow notifications when requested so running controls, Stop and Exit remain accessible. No separate general draw-over-other-apps permission is needed for the accessibility overlay.
-5. Switch to the board. Tap the movable logo bubble to expand Play / Auto / Stop / Exit. The small button at the top right shows your color (W, B or Auto); tap it between moves to switch Auto → White → Black without opening the app. Drag the bubble or panel header away from the board. While busy, tapping the collapsed Stop icon pauses moves.
+5. Switch to the board. Tap the movable logo bubble to expand Play / Auto / Stop and Arrows on / off / Exit. The small button at the top right shows your color (W, B or Auto); tap it between moves to switch Auto → White → Black without opening the app. Drag the bubble or panel header away from the board. While busy, tapping the collapsed Stop icon pauses moves. **Arrows on** shows live Stockfish or Maia move arrows and percentages over the board while you play; turn it off with **Arrows off** or the **Live move arrows** checkbox in the app.
 
 Opening the dashboard or dragging the controls pauses automation. **Stop** pauses moves; **Exit** also ends sharing and closes the engine. After capture loss, screen lock or display changes, reconnect screen sharing rather than expecting old permission tokens to be reused.
 
