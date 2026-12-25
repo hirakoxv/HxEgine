@@ -10,7 +10,7 @@ use hxegine_runtime::{
         KnownPosition, PlayError, Progress,
     },
     desktop::{input::InputError, CaptureBounds, Observation, RawObservation},
-    engine::{Analysis, Candidate, Score},
+    engine::{Analysis, Score},
 };
 use std::{
     collections::VecDeque,
