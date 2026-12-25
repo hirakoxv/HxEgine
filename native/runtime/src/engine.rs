@@ -558,9 +558,11 @@ impl EngineProcess {
                     entry.0 = Some((*mv).to_owned());
                 }
                 // Publish best root moves during the search so live arrow overlays can
-                // follow an Auto/Play search without waiting for its final result.
+                // follow an Auto/Play search without waiting for its final result. The
+                // primary line keeps reporting score-only progress, as Stockfish may
+                // send depth/score before a PV is available.
                 let candidates = stream_candidates(&analysis, &root_moves);
-                if !candidates.is_empty() {
+                if multipv == 1 || !candidates.is_empty() {
                     progress(analysis.depth, analysis.score, &candidates);
                 }
             }
