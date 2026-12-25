@@ -438,7 +438,7 @@ class _CalibrationPanel extends StatelessWidget {
                         children: [
                           Container(color: HxPalette.background),
                           Image.memory(
-                            image,
+                            image!,
                             key: const Key('calibration-preview'),
                             fit: BoxFit.fill,
                             gaplessPlayback: true,

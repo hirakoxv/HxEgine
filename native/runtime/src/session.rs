@@ -1296,7 +1296,7 @@ mod tests {
             crate::telemetry::stats_json()["capture_losses"]
                 .as_u64()
                 .unwrap()
-                >= before["capture_losses"].as_u64().unwrap() + 1
+                > before["capture_losses"].as_u64().unwrap()
         );
     }
     #[test]
@@ -1395,8 +1395,7 @@ mod tests {
         assert_eq!(session.snapshot()["confirmed_fen"], fen);
         let after = crate::telemetry::stats_json();
         assert!(
-            after["verified_moves"].as_u64().unwrap()
-                >= before["verified_moves"].as_u64().unwrap() + 1
+            after["verified_moves"].as_u64().unwrap() > before["verified_moves"].as_u64().unwrap()
         );
         assert_eq!(
             after["think_samples"].as_u64().unwrap(),
