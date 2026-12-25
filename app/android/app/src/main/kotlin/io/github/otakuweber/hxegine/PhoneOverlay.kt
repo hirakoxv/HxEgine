@@ -98,7 +98,7 @@ class PhoneOverlay(private val service: AccessibilityService) {
         if (closed) return false
         val safe = usable()
         val width = root.width.takeIf { it > 0 } ?: params.width
-        val height = root.height.takeIf { it > 0 } ?: dp(if (expanded) 112 else 48)
+        val height = root.height.takeIf { it > 0 } ?: dp(if (expanded) 164 else 48)
         board?.let { known ->
             choosePlacement(safe, width, height, known)?.let { (targetRight, targetVertical) ->
                 if (targetRight != right || abs(targetVertical - vertical) > 0.0001f) {
@@ -363,10 +363,10 @@ class PhoneOverlay(private val service: AccessibilityService) {
             textSize=22f;setTypeface(null,Typeface.NORMAL);setTextColor(Color.rgb(255,180,171))
             backgroundTintList=buttonTint(Color.rgb(58,35,36))
         }
-        second.addView(arrowsButton,LinearLayout.LayoutParams(0,dp(44),1f))
-        second.addView(exit,LinearLayout.LayoutParams(dp(48),dp(44)).apply {marginStart=dp(4)})
+        second.addView(arrowsButton,LinearLayout.LayoutParams(0,dp(48),1f))
+        second.addView(exit,LinearLayout.LayoutParams(dp(48),dp(48)).apply {marginStart=dp(4)})
         controls.addView(row,LinearLayout.LayoutParams(-1,dp(48)))
-        controls.addView(second,LinearLayout.LayoutParams(-1,dp(44)).apply {topMargin=dp(4)})
+        controls.addView(second,LinearLayout.LayoutParams(-1,dp(48)).apply {topMargin=dp(4)})
         return controls
     }
     fun update(snapshot: JSONObject) {
