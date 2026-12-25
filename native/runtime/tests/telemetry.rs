@@ -211,6 +211,23 @@ fn calibration_preview_detection_overlay_and_stats_are_bounded_and_consistent() 
         })
     );
     let snapshot = diagnostics::snapshot(false);
-    assert_eq!(snapshot["calibration"], failed_detection);
+    for key in [
+        "available",
+        "width",
+        "height",
+        "source",
+        "preview",
+        "boxes",
+        "board",
+        "fen",
+        "error",
+        "overlay",
+    ] {
+        assert_eq!(
+            snapshot["calibration"][key], failed_detection[key],
+            "snapshot calibration field {key}"
+        );
+    }
+    assert!(snapshot["calibration"]["captured_age_ms"].is_u64());
     assert_eq!(snapshot["stats"], stats);
 }
