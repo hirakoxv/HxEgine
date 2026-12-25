@@ -103,6 +103,9 @@ struct LiveTracker {
     placement: Option<String>,
     turn: Option<Color>,
     player: Option<Color>,
+    /// Only the Android live worker caches the last analyzed placement; desktop tests
+    /// exercise turn tracking without a live worker.
+    #[cfg(target_os = "android")]
     analyzed: Option<String>,
 }
 #[cfg(any(target_os = "android", test))]
@@ -139,9 +142,11 @@ impl LiveTracker {
         self.player = Some(player);
         turn
     }
+    #[cfg(target_os = "android")]
     fn already_analyzed(&self, fen: &str) -> bool {
         self.analyzed.as_deref() == fen.split_whitespace().next()
     }
+    #[cfg(target_os = "android")]
     fn mark_analyzed(&mut self, fen: &str) {
         self.analyzed = Some(fen.split_whitespace().next().unwrap_or("").to_owned());
     }
