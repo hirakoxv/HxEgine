@@ -425,7 +425,7 @@ void main() {
       expect(find.text('17'), findsOneWidget);
       expect(find.text('Diagnostic fixture'), findsOneWidget);
       expect(tester.takeException(), isNull);
-      await tester.tap(find.text('Close'));
+      await tester.tap(find.widgetWithText(TextButton, 'Close').last);
       await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox());
     },
