@@ -27,6 +27,7 @@ use std::{
         Arc, Mutex,
     },
     thread::{self, JoinHandle},
+    time::Instant,
 };
 #[cfg(any(
     windows,
@@ -59,6 +60,7 @@ struct State {
     human_ready: bool,
     human_missing: bool,
     human_path: Option<PathBuf>,
+    think_started: Option<Instant>,
 }
 impl Default for State {
     fn default() -> Self {
@@ -84,6 +86,7 @@ impl Default for State {
             human_ready: false,
             human_missing: false,
             human_path: None,
+            think_started: None,
         }
     }
 }
@@ -171,6 +174,7 @@ fn confirm(state: &mut State, position: KnownPosition) -> Result<(), String> {
 fn played(state: &mut State, outcome: MoveOutcome) -> Result<(), String> {
     if let Some(position) = outcome.position() {
         confirm(state, position)?;
+        crate::telemetry::record_verified_move();
         let value = outcome.analysis.best_move.as_deref().unwrap_or("");
         state.status = if state.human {
             format!("Move Played: {value}")
@@ -386,6 +390,7 @@ impl Session {
     }
     pub fn capture_lost(&self, reason: &str) {
         log::warn!(target:"capture","Capture lost: {reason}");
+        crate::telemetry::record_capture_loss();
         self.stop();
         let mut s = lock(&self.state);
         s.capture_ready = false;
@@ -443,6 +448,7 @@ impl Session {
                     state.status = "Stopped".into();
                 }
                 state.busy = false;
+                state.think_started = None;
                 log::info!(target:"session","{operation} generation {id} ended after {:?}: {}",started.elapsed(),state.status);
                 state.auto_mode = false;
                 if state.input_in_flight {
@@ -716,6 +722,9 @@ impl Session {
         }
         match progress {
             Progress::Status(status) => {
+                if status == "Analyzing board..." {
+                    state.think_started = Some(Instant::now());
+                }
                 log::debug!(target:"session", "Generation {id}: {status}");
                 state.status = status.into();
             }
@@ -738,7 +747,12 @@ impl Session {
                     stopped: false,
                 });
             }
-            Progress::Candidate(analysis) => state.analysis = Some(analysis),
+            Progress::Candidate(analysis) => {
+                if let Some(started) = state.think_started.take() {
+                    crate::telemetry::record_think_time(started.elapsed());
+                }
+                state.analysis = Some(analysis);
+            }
             Progress::Observed(position) => confirm(&mut state, position)?,
             Progress::Played(outcome) => played(&mut state, outcome)?,
             Progress::Terminal => {
@@ -1268,6 +1282,7 @@ mod tests {
             s.busy = true;
             s.input_in_flight = true;
         }
+        let before = crate::telemetry::stats_json();
         session.capture_lost("Display rotated");
         let snapshot = session.snapshot();
         assert_eq!(snapshot["engine_ready"], true);
@@ -1277,6 +1292,12 @@ mod tests {
         assert_eq!(snapshot["error"], "Display rotated");
         assert!(!lock(&session.state).history_valid);
         assert!(session.cancelled.load(Ordering::Acquire));
+        assert!(
+            crate::telemetry::stats_json()["capture_losses"]
+                .as_u64()
+                .unwrap()
+                >= before["capture_losses"].as_u64().unwrap() + 1
+        );
     }
     #[test]
     fn stop_preserves_waiting_history_but_invalidates_uncertain_input_and_ignores_late_events() {
@@ -1320,6 +1341,68 @@ mod tests {
                 .unwrap();
             assert_eq!(session.snapshot()["confirmed_fen"], position.fen);
         }
+    }
+    #[test]
+    fn session_statistics_track_verified_moves_and_think_time() {
+        let session = Session::default();
+        {
+            let mut state = lock(&session.state);
+            state.engine_ready = true;
+            state.capture_ready = true;
+            state.game.color_indicator = Some(Color::White);
+        }
+        let before = crate::telemetry::stats_json();
+        session
+            .progress(0, 15, Progress::Status("Analyzing board..."))
+            .unwrap();
+        session
+            .progress(
+                0,
+                15,
+                Progress::Candidate(Analysis {
+                    best_move: Some("e2e4".into()),
+                    updated_fen: None,
+                    score: None,
+                    depth: 15,
+                    stopped: false,
+                }),
+            )
+            .unwrap();
+        let fen = "4k3/8/8/8/4P3/8/8/4K3 b - - 0 1";
+        session
+            .progress(
+                0,
+                15,
+                Progress::Played(MoveOutcome {
+                    analysis: Analysis {
+                        best_move: Some("e2e4".into()),
+                        updated_fen: None,
+                        score: None,
+                        depth: 15,
+                        stopped: false,
+                    },
+                    confirmed_fen: Some(fen.into()),
+                    geometry: hxegine_core::board::BoardGeometry::new(0., 0., 80.).unwrap(),
+                    source: CaptureBounds {
+                        x: 0,
+                        y: 0,
+                        width: 800,
+                        height: 800,
+                    },
+                }),
+            )
+            .unwrap();
+        assert_eq!(session.snapshot()["confirmed_fen"], fen);
+        let after = crate::telemetry::stats_json();
+        assert!(
+            after["verified_moves"].as_u64().unwrap()
+                >= before["verified_moves"].as_u64().unwrap() + 1
+        );
+        assert_eq!(
+            after["think_samples"].as_u64().unwrap(),
+            before["think_samples"].as_u64().unwrap() + 1
+        );
+        assert!(after["average_think_ms"].is_number());
     }
     #[test]
     fn another_session_cannot_start_desktop_work_while_a_move_owns_input() {

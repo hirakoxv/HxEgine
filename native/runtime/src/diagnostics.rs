@@ -431,7 +431,7 @@ pub fn snapshot(include_tail: bool) -> Value {
             tail.insert_str(0, line);
         }
     }
-    json!({"log_dir":state.directory,"log_path":state.directory.as_ref().map(|p|p.join(LOG_FILENAME)),"write_error":state.error,"dropped_records":state.dropped,"tail":tail,"system":crate::cpu::system_info()})
+    json!({"log_dir":state.directory,"log_path":state.directory.as_ref().map(|p|p.join(LOG_FILENAME)),"write_error":state.error,"dropped_records":state.dropped,"tail":tail,"system":crate::cpu::system_info(),"calibration":crate::telemetry::calibration_json(),"stats":crate::telemetry::stats_json()})
 }
 pub fn open_folder() -> Result<(), String> {
     ensure();

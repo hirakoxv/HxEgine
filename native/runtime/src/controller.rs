@@ -322,10 +322,12 @@ fn observe(
             Err(e) => last = e,
         }
         if attempt + 1 < config::MAX_FEN_EXTRACTION_RETRIES {
+            crate::telemetry::record_detection_retry();
             input.wait(Duration::from_secs_f64(config::FEN_RETRY_DELAY), cancelled)?;
         }
     }
     check(cancelled)?;
+    crate::telemetry::record_detection_failure();
     Err(PlayError::Detection(last))
 }
 fn dispatch(
@@ -727,6 +729,7 @@ pub fn play_position(
                     if attempts < config::MAX_CONSECUTIVE_FAILURES =>
                 {
                     attempts += 1;
+                    crate::telemetry::record_detection_retry();
                     input.wait(Duration::from_millis(200), cancelled)?;
                     original = observe(source, input, color, cancelled)?;
                 }
@@ -949,6 +952,7 @@ fn wait_for_reply(
                 if failures >= config::MAX_CONSECUTIVE_FAILURES {
                     return Err(error);
                 }
+                crate::telemetry::record_detection_retry();
                 input.wait(Duration::from_millis(200), cancelled)?;
             }
             Err(error) => return Err(error),

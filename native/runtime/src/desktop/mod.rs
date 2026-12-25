@@ -120,9 +120,14 @@ pub fn capture_positions(
     if frame.bounds.width != frame.image.width() || frame.bounds.height != frame.image.height() {
         return Err("Capture dimensions changed without updating coordinate metadata".into());
     }
-    let boxes = reader
-        .get_positions(&frame.image, refined, cancelled)?
-        .unwrap_or_default();
+    let boxes = match reader.get_positions(&frame.image, refined, cancelled) {
+        Ok(boxes) => boxes.unwrap_or_default(),
+        Err(error) => {
+            crate::telemetry::record_capture(&frame.image, frame.bounds, &[], Some(&error));
+            return Err(error);
+        }
+    };
+    crate::telemetry::record_capture(&frame.image, frame.bounds, &boxes, None);
     Ok(RawObservation {
         boxes,
         source: frame.bounds,
@@ -137,10 +142,25 @@ pub fn observe(
     cancelled: &AtomicBool,
 ) -> Result<Observation, String> {
     let raw = capture_positions(capture, reader, true, cancelled)?;
-    let board = get_fen_from_position(color, &raw.boxes)?.ok_or(
-        "Chessboard detection failed after refined search; check board size and visibility",
-    )?;
-    capture.validate_board(board.geometry)?;
+    let missing =
+        "Chessboard detection failed after refined search; check board size and visibility";
+    let board = match get_fen_from_position(color, &raw.boxes) {
+        Ok(Some(board)) => board,
+        Ok(None) => {
+            crate::telemetry::record_detection(None, None, Some(missing));
+            return Err(missing.into());
+        }
+        Err(error) => {
+            crate::telemetry::record_detection(None, None, Some(&error));
+            return Err(error);
+        }
+    };
+    let bounds = crate::telemetry::board_rect(board.geometry, raw.source.width, raw.source.height);
+    if let Err(error) = capture.validate_board(board.geometry) {
+        crate::telemetry::record_detection(Some(&board.fen), Some(bounds), Some(&error));
+        return Err(error);
+    }
+    crate::telemetry::record_detection(Some(&board.fen), Some(bounds), None);
     log::debug!(target:"vision","Observed {} at ({:.2},{:.2}), square {:.2}; {} inferences",board.fen,board.geometry.x,board.geometry.y,board.geometry.square_size,raw.inference_count);
     Ok(Observation {
         board,

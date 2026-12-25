@@ -34,6 +34,8 @@ The UI polls status while a native operation is busy, including Auto's wait loop
 
 Global commands `configure_diagnostics`, `diagnostics`, `report_error` and `open_log_folder` do not require a session. Diagnostics uses a bounded asynchronous channel, rotating UTF-8 logs and a bounded recent tail; control characters cannot inject records. File failures are reported in diagnostics. Android supplies an app-private log directory and shares recent diagnostics through FileProvider; desktop opens the native folder on request. Neither capture pixels nor model tensors enter logs.
 
+The `diagnostics` snapshot also carries a calibration view and session statistics. The calibration view holds the latest captured frame (even when detection or validation failed) as an at-most-360-pixel RGB preview encoded as an uncompressed stored-deflate PNG, raw detector boxes, the detected board rectangle, Android overlay bounds, and the last FEN/error; desktop reports no overlay. Statistics count visually verified moves, average think time from `Analyzing board...` to the candidate analysis, detection retries, detection failures and capture losses for the current process. The preview and counters are generated in memory under a lock and stay well below the 1 MiB response cap; they are not written to log files.
+
 ## Perception module
 
 `vision::BoardReader<OnnxPredictor>` owns a persistent native ONNX session and consumes checked packed RGB frames. It ports reference's 640×640 Pillow Lanczos letterbox, RGB/CHW float32 normalization, output decoding, board-crop refinement and overlapping tile search. All boxes return in capture-frame coordinates. Raw detection for promotion dialogs can disable refinement.

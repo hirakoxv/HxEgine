@@ -166,6 +166,7 @@ impl Bridge {
         s.overlay_changed = None;
         s.board = None;
         s.frame_requested = false;
+        crate::telemetry::record_overlay(None);
         self.changed.notify_all();
         Ok(s.epoch)
     }
@@ -241,6 +242,7 @@ impl Bridge {
             s.overlay_changed = Some(Instant::now());
             s.frame = None;
             s.frame_requested = true;
+            crate::telemetry::record_overlay(rect);
             self.changed.notify_all();
         }
         Ok(())

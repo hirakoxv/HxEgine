@@ -24,6 +24,12 @@ The full Flutter dashboard holds setup/settings. The accessibility service owns 
 
 Controls respect system-bar/cutout bounds, remember edge/relative placement, and automatically park outside the detected board bounds shared by the runtime. The dashboard window and the visible overlay keep the screen awake (`FLAG_KEEP_SCREEN_ON`) so the Android inactivity timeout does not end screen sharing between Auto moves; manually locking or switching off the display still ends capture as required. The runtime masks measured overlay bounds, rejects any remaining covered board and gestures crossing the controls, and discards stale geometry after movement/rotation. Expanding/collapsing does not initiate a move. Notification controls provide another route to Stop/Exit. Physical cases and remaining device checks are recorded in the test guide.
 
+## Diagnostics
+
+The help-menu diagnostics dialog shows system information, a board-calibration panel, session statistics and the bounded log tail. The calibration panel renders the latest captured frame as an at-most-360-pixel stored-deflate PNG with raw detector boxes, detected board bounds, Android overlay bounds and the last FEN/error, including frames whose detection or validation failed. Android overlay bounds are physical display pixels in full-display capture coordinates; desktop has no overlay. The Android overlay rectangle is masked in the RGB frame before detection; the preview keeps that masked frame and draws the measured overlay bounds over it so covered-board rejections are visible.
+
+Session statistics count visually verified moves, average think time from `Analyzing board...` to the candidate analysis, detection retries, detection failures and capture losses for the current process. They reset on restart and are exposed in the same native snapshot as the calibration view. The preview stays in memory, is not written to logs, and remains well below the native 1 MiB response cap.
+
 ## Development guides
 
 - [Installation and first launch](INSTALLING.md)

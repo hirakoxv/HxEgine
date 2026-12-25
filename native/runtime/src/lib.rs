@@ -12,5 +12,6 @@ pub mod installer;
 pub mod maia;
 pub mod resources;
 pub mod session;
+pub mod telemetry;
 pub mod updater;
 pub mod vision;

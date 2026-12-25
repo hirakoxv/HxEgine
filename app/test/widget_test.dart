@@ -31,6 +31,40 @@ class ActionController extends PilotController {
     'write_error': null,
     'dropped_records': 0,
     'tail': 'Diagnostic fixture',
+    'calibration': {
+      'available': true,
+      'captured_age_ms': 42,
+      'width': 80,
+      'height': 60,
+      'source': [0, 0, 80, 60],
+      'preview': {
+        'width': 80,
+        'height': 60,
+        'png_base64': 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      },
+      'boxes': [
+        {
+          'x': 4,
+          'y': 5,
+          'width': 10,
+          'height': 12,
+          'confidence': 0.9,
+          'class_id': 12,
+        },
+      ],
+      'board': [4, 5, 44, 45],
+      'fen': '8/8/8/8/8/8/8/K6k w - - 0 1',
+      'error': null,
+      'overlay': [50, 10, 60, 20],
+    },
+    'stats': {
+      'verified_moves': 7,
+      'think_samples': 7,
+      'average_think_ms': 1500,
+      'detection_retries': 11,
+      'detection_failures': 13,
+      'capture_losses': 17,
+    },
   };
   @override
   Future<void> openLogs() async {
@@ -339,6 +373,60 @@ void main() {
       await tester.pumpAndSettle();
       expect(controller.logsOpened, 1);
       expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets(
+    'diagnostics shows board calibration preview and session statistics',
+    (tester) async {
+      tester.view.physicalSize = const Size(380, 520);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final controller = ActionController()
+        ..initialize(initializeEngine: false);
+      addTearDown(() async {
+        await controller.close();
+        controller.dispose();
+      });
+      controller.state!.addAll({'capture_ready': true});
+      await tester.pumpWidget(HxEgineApp(controller: controller));
+      await tester.tap(find.byTooltip('Shortcuts'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Diagnostics / logs'));
+      await tester.pumpAndSettle();
+      expect(find.text('Board calibration'), findsOneWidget);
+      expect(find.byKey(const Key('calibration-preview')), findsOneWidget);
+      expect(find.text('detections'), findsOneWidget);
+      expect(find.text('board'), findsOneWidget);
+      expect(find.text('overlay'), findsOneWidget);
+      Finder calibrationLine(String value) => find.byWidgetPredicate(
+        (widget) =>
+            widget is SelectableText &&
+            (widget.textSpan?.toPlainText().contains(value) ?? false),
+      );
+      expect(calibrationLine('Board: 40×40 at (4, 5)'), findsOneWidget);
+      expect(calibrationLine('Overlay: 10×10 at (50, 10)'), findsOneWidget);
+      expect(
+        calibrationLine('Read: 8/8/8/8/8/8/8/K6k w - - 0 1'),
+        findsOneWidget,
+      );
+      expect(find.text('Session statistics'), findsOneWidget);
+      expect(find.text('Capture ready · frame 42 ms ago'), findsOneWidget);
+      expect(find.text('Verified moves'), findsOneWidget);
+      expect(find.text('7'), findsOneWidget);
+      expect(find.text('Average think time'), findsOneWidget);
+      expect(find.text('1.50 s'), findsOneWidget);
+      expect(find.text('Detection retries'), findsOneWidget);
+      expect(find.text('11'), findsOneWidget);
+      expect(find.text('Detection failures'), findsOneWidget);
+      expect(find.text('13'), findsOneWidget);
+      expect(find.text('Capture losses'), findsOneWidget);
+      expect(find.text('17'), findsOneWidget);
+      expect(find.text('Diagnostic fixture'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox());
     },
   );

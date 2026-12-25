@@ -12,6 +12,8 @@ cargo clippy --manifest-path native/Cargo.toml --workspace --all-targets --locke
 cargo test --manifest-path native/Cargo.toml --workspace --locked
 ```
 
+Diagnostics regressions cover the bounded calibration preview and counters without requiring a live capture device: `native/runtime/tests/telemetry.rs` checks the PNG preview pixel mapping and chunk CRCs, board rectangle rounding/clamping, detection/overlay/error fields, counter accumulation and inclusion in `diagnostics::snapshot`; unit tests in `native/runtime/src/session.rs` cover verified-move, think-time and capture-loss counters; and the Flutter diagnostics widget test in `app/test/widget_test.dart` checks the preview, boxes/board/overlay/FEN lines and statistics rows at phone size.
+
 After building the desktop runtime, run `flutter analyze` and `flutter test` from `app/`. `HXEGINE_LIBRARY_PATH` selects an explicit runtime library. Optional tests use `HXEGINE_STOCKFISH`, `HXEGINE_MODEL` and `HXEGINE_ORT`; each ignored test explains its prerequisites. Run input tests only against their owned, unobstructed fixture window.
 
 ## Maia human mode
