@@ -296,8 +296,10 @@ fn arrow_layer_restores_covered_pixels_and_rejects_stale_frames() {
     let frame = capture.capture().unwrap();
     let restored = &frame.image.pixels()[screen_offset * 3..screen_offset * 3 + 3];
     for (actual, expected) in restored.iter().zip(under) {
+        // The layer keeps 80% arrow and 20% board, so one 8-bit capture step moves the
+        // recovered background by up to 2.5 levels before source rounding.
         assert!(
-            (i32::from(*actual) - i32::from(expected)).abs() <= 1,
+            (i32::from(*actual) - i32::from(expected)).abs() <= 3,
             "{actual} vs {expected}"
         );
     }
