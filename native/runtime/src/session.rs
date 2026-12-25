@@ -255,7 +255,7 @@ fn single_move_by(previous: &str, current: &str, mover: Color) -> bool {
     }
 }
 #[cfg(target_os = "android")]
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Copy, PartialEq)]
 struct LiveKey {
     generation: u64,
     color: Option<Color>,
