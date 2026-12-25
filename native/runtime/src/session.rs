@@ -179,18 +179,17 @@ fn single_move_by(previous: &str, current: &str, mover: Color) -> bool {
     let rook = if mover == Color::White { 'R' } else { 'r' };
     let pawn = if mover == Color::White { 'P' } else { 'p' };
     match diffs.as_slice() {
-        [origin, destination] => {
-            let origin = *origin;
-            let destination = *destination;
-            if before[origin] == ' ' || after[origin] != ' ' || !moved(before[origin]) {
+        [first, second] => {
+            let origin_of = |i: usize| before[i] != ' ' && after[i] == ' ' && moved(before[i]);
+            let destination_of = |i: usize| after[i] != ' ' && moved(after[i]) && !moved(before[i]);
+            // Diffs are sorted by square index, so either order can be the origin.
+            let (origin, destination) = if origin_of(*first) && destination_of(*second) {
+                (*first, *second)
+            } else if origin_of(*second) && destination_of(*first) {
+                (*second, *first)
+            } else {
                 return false;
-            }
-            if after[destination] == ' ' || !moved(after[destination]) {
-                return false;
-            }
-            if before[destination] != ' ' && moved(before[destination]) {
-                return false;
-            }
+            };
             if before[origin] == pawn {
                 if after[destination] == pawn {
                     return true;
