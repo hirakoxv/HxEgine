@@ -539,7 +539,12 @@ void main() {
       await tester.tap(find.byKey(const Key('manual-fen-apply')));
       await tester.pumpAndSettle();
       expect(controller.state!['manual_fen'], isNull);
-      expect(find.textContaining('exactly one white king'), findsOneWidget);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('manual-calibration-status')))
+            .data,
+        contains('exactly one white king'),
+      );
 
       await reveal(find.byKey(const Key('manual-fen-field')));
       await tester.enterText(

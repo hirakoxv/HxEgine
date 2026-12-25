@@ -73,6 +73,9 @@ void main() {
       final afterArrows =
           client.request({'command': 'status', 'session': id})['state'] as Map;
       expect(afterArrows['show_arrows'], false);
+      // The tall controls list lazily drops the phone setup card above; scroll back to it.
+      await tester.drag(find.byType(ListView), const Offset(0, 2000));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Open accessibility settings'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Open accessibility settings'));
