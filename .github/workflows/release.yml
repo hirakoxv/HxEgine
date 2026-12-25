@@ -28,8 +28,8 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ inputs.tag || github.ref_name }}
-      # Certificate shared by every published APK since 3.0.0; updates must keep it.
-      ANDROID_CERT_SHA256: 90b3bcdda1b140a50e3199d72f343db741a7253277667b0189e329adbc556b40
+      # Certificate of the maintainer Android signing key; change it only for a planned key migration.
+      ANDROID_CERT_SHA256: 6a4646bf7eba5308a1c75dd6a89b0a05f9073e55343dfc722b71c0fbca75a6e6
     steps:
       - uses: actions/checkout@v4
         with:
@@ -109,10 +109,10 @@ jobs:
           fi
           test -n "$KEYSTORE_PASSWORD" || { echo "::error::ANDROID_KEYSTORE_PASSWORD secret is not set"; exit 1; }
           test -n "$KEY_ALIAS" || { echo "::error::ANDROID_KEY_ALIAS secret is not set"; exit 1; }
-          keystore="$RUNNER_TEMP/release.keystore"
+          keystore="$RUNNER_TEMP/release.p12"
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$keystore"
           for apk in apk-in/*.apk; do
-            apksigner sign --ks "$keystore" --ks-pass env:KEYSTORE_PASSWORD --ks-key-alias "$KEY_ALIAS" \
+            apksigner sign --ks "$keystore" --ks-type PKCS12 --ks-pass env:KEYSTORE_PASSWORD --ks-key-alias "$KEY_ALIAS" \
               --key-pass env:KEYSTORE_PASSWORD --out "signed/$(basename "$apk")" "$apk"
             cert="$(apksigner verify --print-certs "signed/$(basename "$apk")" | sed -nE 's/^Signer #1 certificate SHA-256 digest: //p')"
             test "$cert" = "$ANDROID_CERT_SHA256" || { echo "::error::$(basename "$apk") has certificate $cert"; exit 1; }
