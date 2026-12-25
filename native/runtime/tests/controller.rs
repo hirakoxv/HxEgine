@@ -6,8 +6,8 @@ use hxegine_core::{
 };
 use hxegine_runtime::{
     controller::{
-        self, Analyzer, AutoRequest, Automation, BoardSource, History, KnownPosition, PlayError,
-        Progress,
+        self, AnalysisProgress, Analyzer, AutoRequest, Automation, BoardSource, History,
+        KnownPosition, PlayError, Progress,
     },
     desktop::{input::InputError, CaptureBounds, Observation, RawObservation},
     engine::{Analysis, Candidate, Score},
@@ -106,7 +106,7 @@ impl Analyzer for Engine {
         depth: u32,
         fen: &str,
         cancelled: &AtomicBool,
-        progress: &mut dyn FnMut(u32, Option<Score>, &[Candidate]),
+        progress: &mut AnalysisProgress<'_>,
     ) -> Result<Analysis, String> {
         self.fen = fen.into();
         progress(depth, Some(Score::Centipawns(30)), &[]);
@@ -209,7 +209,7 @@ impl Analyzer for HistoryEngine {
         _: u32,
         fen: &str,
         _: &AtomicBool,
-        _: &mut dyn FnMut(u32, Option<Score>, &[Candidate]),
+        _: &mut AnalysisProgress<'_>,
     ) -> Result<Analysis, String> {
         assert_eq!(fen, self.expected_input);
         self.analyzed += 1;

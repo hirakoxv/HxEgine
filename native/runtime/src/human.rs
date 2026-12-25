@@ -1,7 +1,7 @@
 //! Human mode: Maia-2 chooses the move a player at the chosen rating would make; Stockfish
 //! supplies legal moves and vetoes moves that throw away a piece or walk into mate.
 use crate::{
-    controller::{Analyzer, History},
+    controller::{AnalysisProgress, Analyzer, History},
     engine::{Analysis, Candidate, EngineService, Score},
     maia::{sample, MaiaModel, Random},
 };
@@ -120,7 +120,7 @@ impl Analyzer for HumanPlayer<'_> {
         _depth: u32,
         fen: &str,
         cancelled: &AtomicBool,
-        progress: &mut dyn FnMut(u32, Option<Score>, &[Candidate]),
+        progress: &mut AnalysisProgress<'_>,
     ) -> Result<Analysis, String> {
         let legal = self
             .engine
@@ -246,7 +246,7 @@ impl Analyzer for Player<'_, '_> {
         depth: u32,
         fen: &str,
         cancelled: &AtomicBool,
-        progress: &mut dyn FnMut(u32, Option<Score>, &[Candidate]),
+        progress: &mut AnalysisProgress<'_>,
     ) -> Result<Analysis, String> {
         match self {
             Player::Stockfish(e) => Analyzer::analyze(&mut **e, depth, fen, cancelled, progress),

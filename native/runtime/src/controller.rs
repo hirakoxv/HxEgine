@@ -130,13 +130,15 @@ impl Automation for desktop::macos::MacPointer {
         desktop::input::mac_tap(self, point, cancelled)
     }
 }
+/// Streams Stockfish depth and score plus the best root candidates known so far.
+pub type AnalysisProgress<'a> = dyn FnMut(u32, Option<Score>, &[Candidate]) + 'a;
 pub trait Analyzer {
     fn analyze(
         &mut self,
         depth: u32,
         fen: &str,
         cancelled: &AtomicBool,
-        progress: &mut dyn FnMut(u32, Option<Score>, &[Candidate]),
+        progress: &mut AnalysisProgress<'_>,
     ) -> Result<Analysis, String>;
     fn reconcile_reply(
         &mut self,
@@ -161,7 +163,7 @@ impl Analyzer for EngineService {
         depth: u32,
         fen: &str,
         cancelled: &AtomicBool,
-        progress: &mut dyn FnMut(u32, Option<Score>, &[Candidate]),
+        progress: &mut AnalysisProgress<'_>,
     ) -> Result<Analysis, String> {
         self.get_best_move_with_candidates(depth, fen, cancelled, progress)
             .map_err(|e| e.to_string())
