@@ -33,6 +33,9 @@ impl RgbFrame {
     pub fn pixels(&self) -> &[u8] {
         &self.pixels
     }
+    pub fn pixels_mut(&mut self) -> &mut [u8] {
+        &mut self.pixels
+    }
     pub fn mask(&mut self, rect: [usize; 4], value: u8) -> Result<(), String> {
         let [left, top, right, bottom] = rect;
         if left >= right || top >= bottom || right > self.width || bottom > self.height {

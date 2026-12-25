@@ -25,6 +25,62 @@ pub extern "system" fn Java_io_github_otakuweber_hxegine_PlatformBridge_overlay(
     }
 }
 #[no_mangle]
+pub extern "system" fn Java_io_github_otakuweber_hxegine_PlatformBridge_arrowLayer(
+    mut env: JNIEnv,
+    _this: JObject,
+    epoch: jlong,
+    left: jint,
+    top: jint,
+    width: jint,
+    height: jint,
+    count: jint,
+    buffer: JByteBuffer,
+) {
+    let result = (|| -> Result<(), String> {
+        if epoch <= 0 || left < 0 || top < 0 || width < 0 || height < 0 || count < 0 {
+            return Err("Invalid arrow layer metadata".into());
+        }
+        let count = count as usize;
+        let bytes = count
+            .checked_mul(8)
+            .ok_or_else(|| "Arrow layer size overflow".to_owned())?;
+        let mut pixels = Vec::with_capacity(count);
+        if count > 0 {
+            let capacity = env
+                .get_direct_buffer_capacity(&buffer)
+                .map_err(|e| e.to_string())?;
+            if capacity < bytes {
+                return Err("Arrow layer buffer is too small".into());
+            }
+            let ptr = env
+                .get_direct_buffer_address(&buffer)
+                .map_err(|e| e.to_string())?;
+            if ptr.is_null() {
+                return Err("Arrow layer buffer is empty".into());
+            }
+            // Kotlin keeps the direct buffer alive for this synchronous copy.
+            let data = unsafe { std::slice::from_raw_parts(ptr, bytes) };
+            for chunk in data.chunks_exact(8) {
+                pixels.push((
+                    u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]),
+                    u32::from_le_bytes([chunk[4], chunk[5], chunk[6], chunk[7]]),
+                ));
+            }
+        }
+        bridge().arrow_layer(
+            epoch as u64,
+            left as i32,
+            top as i32,
+            width as usize,
+            height as usize,
+            &pixels,
+        )
+    })();
+    if let Err(error) = result {
+        throw(&mut env, error);
+    }
+}
+#[no_mangle]
 pub extern "system" fn Java_io_github_otakuweber_hxegine_PlatformBridge_boardBounds(
     mut env: JNIEnv,
     _this: JObject,

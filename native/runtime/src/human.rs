@@ -2,7 +2,7 @@
 //! supplies legal moves and vetoes moves that throw away a piece or walk into mate.
 use crate::{
     controller::{Analyzer, History},
-    engine::{Analysis, EngineService, Score},
+    engine::{Analysis, Candidate, EngineService, Score},
     maia::{sample, MaiaModel, Random},
 };
 use std::sync::atomic::AtomicBool;
@@ -143,12 +143,22 @@ impl Analyzer for HumanPlayer<'_> {
             .map(|(m, p)| format!("{m} {:.0}%", p * 100.0))
             .collect();
         let summary = format!("Maia {}: {}", rating_label(self.rating), top.join(", "));
+        let maia_candidates: Vec<Candidate> = odds
+            .iter()
+            .take(crate::engine::MULTIPV)
+            .map(|(mv, p)| Candidate {
+                mv: mv.clone(),
+                score: None,
+                probability: (p * 100.0).round().clamp(0.0, 100.0) as u8,
+            })
+            .collect();
         let chosen = |mv: &str, after: String, score: Option<Score>| Analysis {
             best_move: Some(mv.to_owned()),
             updated_fen: Some(after),
             score,
             depth: best.depth,
             stopped: false,
+            candidates: maia_candidates.clone(),
         };
         if in_opening(fen) {
             let mut pool = Vec::new();

@@ -21,6 +21,10 @@ mod jni_bridge;
 
 const DEADLINE: Duration = Duration::from_secs(3);
 const MAX_PIXELS: usize = 64 * 1024 * 1024;
+/// Let the compositor present an updated arrow window before accepting its frames.
+const ARROW_SETTLE: Duration = Duration::from_millis(60);
+const MAX_ARROW_LAYER_SIDE: usize = 4096;
+const MAX_ARROW_PIXELS: usize = 2_000_000;
 fn intersects(rect: [i32; 4], start: Point, end: Point) -> bool {
     let mut near = 0.0f64;
     let mut far = 1.0f64;
@@ -100,6 +104,42 @@ struct Frame {
     image: RgbFrame,
     at: Instant,
 }
+struct ArrowPixel {
+    offset: usize,
+    source: [u8; 3],
+    alpha: u8,
+}
+/// Translucent arrow pixels currently drawn over the board, known to the bridge so captured
+/// frames can be restored before board detection.
+struct ArrowLayer {
+    pixels: Vec<ArrowPixel>,
+}
+fn restore_channel(observed: u8, source: u8, alpha: u8) -> u8 {
+    // observed = source * a + under * (1 - a), with 8-bit rounding.
+    let alpha = i32::from(alpha);
+    let denominator = 255 - alpha;
+    let numerator = i32::from(observed) * 255 - i32::from(source) * alpha;
+    let rounded = if numerator >= 0 {
+        (numerator + denominator / 2) / denominator
+    } else {
+        (numerator - denominator / 2) / denominator
+    };
+    rounded.clamp(0, 255) as u8
+}
+impl ArrowLayer {
+    fn apply(&self, image: &mut RgbFrame) {
+        let pixels = image.pixels_mut();
+        for pixel in &self.pixels {
+            let start = pixel.offset * 3;
+            if start + 3 > pixels.len() {
+                continue;
+            }
+            for (out, source) in pixels[start..start + 3].iter_mut().zip(pixel.source) {
+                *out = restore_channel(*out, source, pixel.alpha);
+            }
+        }
+    }
+}
 struct Action {
     id: u64,
     start: Point,
@@ -123,6 +163,8 @@ struct State {
     overlay: Option<[i32; 4]>,
     overlay_changed: Option<Instant>,
     overlay_revision: u64,
+    arrows: Option<ArrowLayer>,
+    arrows_changed: Option<Instant>,
     board: Option<[i32; 4]>,
     error: Option<String>,
 }
@@ -164,6 +206,8 @@ impl Bridge {
         s.error = None;
         s.overlay = None;
         s.overlay_changed = None;
+        s.arrows = None;
+        s.arrows_changed = None;
         s.board = None;
         s.frame_requested = false;
         crate::telemetry::record_overlay(None);
@@ -177,6 +221,8 @@ impl Bridge {
             }
             s.size = None;
             s.frame = None;
+            s.arrows = None;
+            s.arrows_changed = None;
             s.error = Some(reason.chars().take(512).collect());
             self.changed.notify_all();
         }
@@ -201,8 +247,18 @@ impl Bridge {
             return Err("Android capture generation or dimensions changed".into());
         }
         let at = Instant::now().checked_sub(age).ok_or("Invalid frame age")?;
-        if s.overlay_changed.is_some_and(|changed| at < changed) {
+        if s.arrows_changed
+            .is_some_and(|changed| at < changed + ARROW_SETTLE)
+            || s.overlay_changed.is_some_and(|changed| at < changed)
+        {
+            // Ask the capture service to attach the surface again; a frame composed before
+            // the overlay settled must not satisfy this capture request.
+            s.frame_requested = true;
+            self.changed.notify_all();
             return Ok(());
+        }
+        if let Some(layer) = &s.arrows {
+            layer.apply(&mut image);
         }
         if let Some(rect) = s.overlay {
             image.mask(rect.map(|n| n as usize), 45)?;
@@ -245,6 +301,83 @@ impl Bridge {
             crate::telemetry::record_overlay(rect);
             self.changed.notify_all();
         }
+        Ok(())
+    }
+    /// Registers or clears the translucent arrow bitmap currently on screen. Captured frames
+    /// wait for the composition change and have these pixels unblended before detection.
+    pub fn arrow_layer(
+        &self,
+        epoch: u64,
+        left: i32,
+        top: i32,
+        width: usize,
+        height: usize,
+        pixels: &[(u32, u32)],
+    ) -> Result<(), String> {
+        let mut s = self
+            .state
+            .lock()
+            .map_err(|_| "Android bridge unavailable")?;
+        let (frame_width, frame_height) = Self::check(&s, epoch)?;
+        if width == 0 && height == 0 && left == 0 && top == 0 && pixels.is_empty() {
+            if s.arrows.take().is_none() {
+                return Ok(());
+            }
+            s.arrows_changed = Some(Instant::now());
+            s.frame = None;
+            s.frame_requested = true;
+            self.changed.notify_all();
+            return Ok(());
+        }
+        if width == 0
+            || height == 0
+            || width > MAX_ARROW_LAYER_SIDE
+            || height > MAX_ARROW_LAYER_SIDE
+        {
+            return Err("Invalid arrow layer dimensions".into());
+        }
+        let left_value = usize::try_from(left).map_err(|_| "Arrow layer left edge is negative")?;
+        let top_value = usize::try_from(top).map_err(|_| "Arrow layer top edge is negative")?;
+        let right = left_value
+            .checked_add(width)
+            .ok_or("Arrow layer right edge overflow")?;
+        let bottom = top_value
+            .checked_add(height)
+            .ok_or("Arrow layer bottom edge overflow")?;
+        if right > frame_width || bottom > frame_height {
+            return Err("Arrow layer is outside the captured display".into());
+        }
+        let area = width * height;
+        if pixels.is_empty() || pixels.len() > MAX_ARROW_PIXELS || pixels.len() > area {
+            return Err("Invalid arrow layer pixel count".into());
+        }
+        let mut list = Vec::with_capacity(pixels.len());
+        let mut previous = None;
+        for &(index, argb) in pixels {
+            let index = index as usize;
+            if index >= area || previous.is_some_and(|last| index <= last) {
+                return Err("Arrow pixels must be ordered and inside the layer".into());
+            }
+            previous = Some(index);
+            let alpha = ((argb >> 24) & 0xff) as u8;
+            if alpha == 0 || alpha == 255 {
+                return Err("Arrow pixels must be translucent".into());
+            }
+            list.push(ArrowPixel {
+                offset: (top_value + index / width) * frame_width + left_value + index % width,
+                source: [
+                    ((argb >> 16) & 0xff) as u8,
+                    ((argb >> 8) & 0xff) as u8,
+                    (argb & 0xff) as u8,
+                ],
+                alpha,
+            });
+        }
+        s.arrows = Some(ArrowLayer { pixels: list });
+        s.arrows_changed = Some(Instant::now());
+        s.frame = None;
+        s.frame_requested = true;
+        self.changed.notify_all();
         Ok(())
     }
     pub fn take_frame_request(&self, epoch: u64) -> bool {

@@ -62,8 +62,18 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Keyboard shortcuts'), findsNothing);
       expect(find.textContaining('floating bubble'), findsOneWidget);
+      expect(find.textContaining('Arrows button'), findsOneWidget);
       expect(find.text('Diagnostics / logs'), findsOneWidget);
       await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Live move arrows'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Live move arrows'));
+      await tester.pump();
+      final afterArrows =
+          client.request({'command': 'status', 'session': id})['state'] as Map;
+      expect(afterArrows['show_arrows'], false);
+      await tester.ensureVisible(find.text('Open accessibility settings'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Open accessibility settings'));
       await tester.pumpAndSettle();

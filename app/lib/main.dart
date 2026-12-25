@@ -149,6 +149,7 @@ class _PilotControlsState extends State<PilotControls> {
   double get delay => (controller.state!['delay'] as num).toDouble();
   bool get kingside => controller.state!['kingside'] as bool;
   bool get queenside => controller.state!['queenside'] as bool;
+  bool get showArrows => controller.state?['show_arrows'] != false;
   bool get canPlay =>
       color != null &&
       controller.state!['game_result'] == null &&
@@ -398,7 +399,7 @@ class _PilotControlsState extends State<PilotControls> {
                 ),
                 content: Text(
                   controller.isAndroid
-                      ? 'Choose your color (Auto finds it from the board), enable touch control, then share your entire display.\n\nSwitch to the board and tap the floating bubble for Play, Auto and Stop. The small W / B / Auto button in the panel switches your color between moves. Drag the bubble or panel header to move it away from the board.\n\nStart Play or Auto on your turn. Tap Stop to pause; opening this dashboard also pauses moves.'
+                      ? 'Choose your color (Auto finds it from the board), enable touch control, then share your entire display.\n\nSwitch to the board and tap the floating bubble for Play, Auto and Stop. The small W / B / Auto button in the panel switches your color between moves. Drag the bubble or panel header to move it away from the board.\n\nThe Arrows button toggles live move arrows and percentages over the board. Start Play or Auto on your turn. Tap Stop to pause; opening this dashboard also pauses moves.'
                       : 'Color screen\nF — find my color from the board (Auto)\nW / B — White / Black\nD / C — drag / click moves\n↑ / ↓ — screenshot delay\n\nWhile playing\nP — play next move\nA — Auto play on / off (start on your turn)\nK / Q — kingside / queenside castling\nEsc — stop and go back to the color screen\n\nAnywhere\n← / → — depth (Stockfish) or rating (Maia)\n\nWithout clicking HxEgine first\n${Platform.isMacOS ? '⌥⇧P / ⌥⇧A / ⌥⇧S' : 'Alt+Shift+P / A / S'} — play next move / Auto on or off / stop${controller.hotkeyProblem == null ? '' : '\n\n${controller.hotkeyProblem}'}',
                 ),
                 actions: [
@@ -1111,6 +1112,19 @@ class _PilotControlsState extends State<PilotControls> {
               onSelectionChanged: (value) =>
                   controller.configure({'mode': value.single}),
             ),
+            if (controller.isAndroid) ...[
+              const SizedBox(height: 14),
+              Tooltip(
+                message:
+                    'Draw live Stockfish or Maia move arrows with percentages over the shared board',
+                child: _checkbox(
+                  'Live move arrows',
+                  showArrows,
+                  (value) =>
+                      controller.command('set_arrows', {'enabled': value}),
+                ),
+              ),
+            ],
           ] else ...[
             Row(
               children: [

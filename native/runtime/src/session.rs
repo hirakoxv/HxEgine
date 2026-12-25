@@ -8,17 +8,28 @@
 use crate::controller::{MoveOutcome, Progress};
 use crate::{
     controller::KnownPosition,
-    desktop::CaptureBounds,
-    engine::{Analysis, EngineService, Score, Timeouts},
+    desktop::{Capture, CaptureBounds},
+    engine::{Analysis, Candidate, EngineService, Score, Timeouts, MULTIPV},
     resources,
     vision::{BoardReader, OnnxPredictor},
 };
+#[cfg(any(target_os = "android", test))]
+use hxegine_core::board::fen_to_list;
 use hxegine_core::{
+    board::BoardGeometry,
     config::{MoveMode, Settings, MAX_DEPTH, MIN_DEPTH},
+    notation::Move,
     state::GameState,
     Color,
 };
+#[cfg(target_os = "android")]
+use hxegine_core::{
+    detection::{bottom_color, get_fen_from_position},
+    fen::update_fen_castling_rights,
+};
 use serde_json::{json, Value};
+#[cfg(target_os = "android")]
+use std::time::Duration;
 use std::{
     path::PathBuf,
     process::Command,
@@ -37,6 +48,264 @@ use std::{
 ))]
 static DESKTOP_INPUT_OWNER: Mutex<()> = Mutex::new(());
 
+/// Live evaluation for the arrows overlay; the geometry is in captured-frame coordinates.
+#[derive(Clone)]
+struct LiveHint {
+    fen: String,
+    geometry: BoardGeometry,
+    source: CaptureBounds,
+    orientation: Color,
+    depth: u32,
+    score: Option<Score>,
+    candidates: Vec<Candidate>,
+}
+fn candidate_json(candidate: &Candidate) -> Value {
+    json!({"move": candidate.mv, "score": score(candidate.score), "probability": candidate.probability})
+}
+fn live_json(live: &LiveHint) -> Value {
+    let candidates: Vec<Value> = live
+        .candidates
+        .iter()
+        .take(MULTIPV)
+        .map(candidate_json)
+        .collect();
+    let arrows: Vec<Value> = live
+        .candidates
+        .iter()
+        .take(MULTIPV)
+        .filter_map(|candidate| {
+            let mv = Move::parse(&candidate.mv).ok()?;
+            let (from, to) = mv.indices(live.orientation);
+            let start = live.geometry.center(from.0, from.1).ok()?;
+            let end = live.geometry.center(to.0, to.1).ok()?;
+            let start = live.source.input_point(start).ok()?;
+            let end = live.source.input_point(end).ok()?;
+            Some(json!({
+                "move": candidate.mv,
+                "probability": candidate.probability,
+                "x1": start.x, "y1": start.y, "x2": end.x, "y2": end.y,
+            }))
+        })
+        .collect();
+    json!({
+        "fen": live.fen,
+        "orientation": live.orientation.fen(),
+        "depth": live.depth,
+        "score": score(live.score),
+        "candidates": candidates,
+        "arrows": arrows,
+    })
+}
+/// Tracks whose turn it is between sampled boards while arrows run without move history.
+#[cfg(any(target_os = "android", test))]
+#[derive(Default)]
+struct LiveTracker {
+    placement: Option<String>,
+    turn: Option<Color>,
+    player: Option<Color>,
+    analyzed: Option<String>,
+}
+#[cfg(any(target_os = "android", test))]
+impl LiveTracker {
+    fn reset(&mut self) {
+        *self = Self::default();
+    }
+    fn turn_for(&mut self, fen: &str, player: Color, known: Option<&KnownPosition>) -> Color {
+        let placement = fen.split_whitespace().next().unwrap_or("").to_owned();
+        let known_turn = known
+            .filter(|known| known.fen.split_whitespace().next() == Some(placement.as_str()))
+            .and_then(|known| known.fen.split_whitespace().nth(1))
+            .and_then(|side| Color::parse(side).ok());
+        let turn = if let Some(turn) = known_turn {
+            turn
+        } else {
+            match (self.placement.as_deref(), self.turn, self.player) {
+                (Some(previous), Some(turn), Some(last_player)) if last_player == player => {
+                    if previous == placement {
+                        turn
+                    } else if single_move_by(previous, &placement, turn) {
+                        opposite(turn)
+                    } else {
+                        // A fast opponent reply can advance two plies between samples;
+                        // a single-move diff is the only evidence one ply was played.
+                        turn
+                    }
+                }
+                _ => player,
+            }
+        };
+        self.placement = Some(placement);
+        self.turn = Some(turn);
+        self.player = Some(player);
+        turn
+    }
+    fn already_analyzed(&self, fen: &str) -> bool {
+        self.analyzed.as_deref() == fen.split_whitespace().next()
+    }
+    fn mark_analyzed(&mut self, fen: &str) {
+        self.analyzed = Some(fen.split_whitespace().next().unwrap_or("").to_owned());
+    }
+}
+#[cfg(any(target_os = "android", test))]
+fn opposite(color: Color) -> Color {
+    if color == Color::White {
+        Color::Black
+    } else {
+        Color::White
+    }
+}
+#[cfg(any(target_os = "android", test))]
+fn same_side(piece: char, color: Color) -> bool {
+    match color {
+        Color::White => piece.is_ascii_uppercase(),
+        Color::Black => piece.is_ascii_lowercase(),
+    }
+}
+/// True when the placement change is exactly one move by `mover` (including castling,
+/// promotion and en passant). Two plies by both sides normally change more squares.
+#[cfg(any(target_os = "android", test))]
+fn single_move_by(previous: &str, current: &str, mover: Color) -> bool {
+    let (Ok(before), Ok(after)) = (fen_to_list(previous), fen_to_list(current)) else {
+        return false;
+    };
+    let diffs: Vec<usize> = (0..64).filter(|&i| before[i] != after[i]).collect();
+    let moved = |piece: char| same_side(piece, mover);
+    let king = if mover == Color::White { 'K' } else { 'k' };
+    let rook = if mover == Color::White { 'R' } else { 'r' };
+    let pawn = if mover == Color::White { 'P' } else { 'p' };
+    match diffs.as_slice() {
+        [origin, destination] => {
+            let origin = *origin;
+            let destination = *destination;
+            if before[origin] == ' ' || after[origin] != ' ' || !moved(before[origin]) {
+                return false;
+            }
+            if after[destination] == ' ' || !moved(after[destination]) {
+                return false;
+            }
+            if before[destination] != ' ' && moved(before[destination]) {
+                return false;
+            }
+            if before[origin] == pawn {
+                if after[destination] == pawn {
+                    return true;
+                }
+                let promotion = match mover {
+                    Color::White => "QRBN",
+                    Color::Black => "qrbn",
+                };
+                promotion.contains(after[destination])
+            } else {
+                after[destination] == before[origin]
+            }
+        }
+        [a, b, c] => {
+            let squares = [*a, *b, *c];
+            let enemy_pawn = if mover == Color::White { 'p' } else { 'P' };
+            let find = |before_piece: char, after_piece: char| {
+                squares
+                    .iter()
+                    .copied()
+                    .find(|&i| before[i] == before_piece && after[i] == after_piece)
+            };
+            let (Some(origin), Some(destination), Some(captured)) =
+                (find(pawn, ' '), find(' ', pawn), find(enemy_pawn, ' '))
+            else {
+                return false;
+            };
+            let (from_row, from_col) = (origin / 8, origin % 8);
+            let (to_row, to_col) = (destination / 8, destination % 8);
+            captured / 8 == from_row
+                && captured % 8 == to_col
+                && from_row.abs_diff(to_row) == 1
+                && from_col.abs_diff(to_col) == 1
+                && match mover {
+                    Color::White => to_row + 1 == from_row,
+                    Color::Black => to_row == from_row + 1,
+                }
+        }
+        [_, _, _, _] => {
+            let row = if mover == Color::White { 7 } else { 0 };
+            let king_origin = row * 8 + 4;
+            for (king_col, rook_from, rook_to) in [(6, 7, 5), (2, 0, 3)] {
+                let king_destination = row * 8 + king_col;
+                let rook_origin = row * 8 + rook_from;
+                let rook_destination = row * 8 + rook_to;
+                let mut squares = [king_origin, king_destination, rook_origin, rook_destination];
+                squares.sort_unstable();
+                if diffs.as_slice() == squares.as_slice() {
+                    return before[king_origin] == king
+                        && after[king_origin] == ' '
+                        && before[king_destination] == ' '
+                        && after[king_destination] == king
+                        && before[rook_origin] == rook
+                        && after[rook_origin] == ' '
+                        && before[rook_destination] == ' '
+                        && after[rook_destination] == rook;
+                }
+            }
+            false
+        }
+        _ => false,
+    }
+}
+#[cfg(target_os = "android")]
+#[derive(Clone, PartialEq)]
+struct LiveKey {
+    generation: u64,
+    color: Option<Color>,
+    auto_color: bool,
+    human: bool,
+    rating: u32,
+    depth: u32,
+    kingside: bool,
+    queenside: bool,
+    reset: u64,
+}
+#[cfg(target_os = "android")]
+fn live_key(s: &State, generation: u64) -> LiveKey {
+    LiveKey {
+        generation,
+        color: s.game.color_indicator,
+        auto_color: s.auto_color,
+        human: s.human,
+        rating: s.rating,
+        depth: s.settings.depth,
+        kingside: s.settings.kingside,
+        queenside: s.settings.queenside,
+        reset: s.live_reset,
+    }
+}
+#[cfg(target_os = "android")]
+fn live_ready(s: &State) -> bool {
+    !s.busy
+        && s.engine_ready
+        && s.capture_ready
+        && s.game_result.is_none()
+        && (s.game.color_indicator.is_some() || s.auto_color)
+        && (!s.human || s.human_ready)
+}
+#[cfg(target_os = "android")]
+enum LiveOutcome {
+    Hint(LiveHint),
+    Unchanged,
+    Skip,
+}
+#[cfg(target_os = "android")]
+const LIVE_INTERVAL: Duration = Duration::from_millis(650);
+#[cfg(target_os = "android")]
+const LIVE_DEPTH_CAP: u32 = 12;
+#[cfg(target_os = "android")]
+fn live_sleep(cancel: &AtomicBool, duration: Duration) {
+    let deadline = Instant::now() + duration;
+    while !cancel.load(Ordering::Acquire) {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            break;
+        }
+        thread::sleep(remaining.min(Duration::from_millis(25)));
+    }
+}
 struct State {
     settings: Settings,
     game: GameState,
@@ -51,6 +320,13 @@ struct State {
     auto_mode: bool,
     /// Find the player's color from the board on the next Play or Auto.
     auto_color: bool,
+    /// Realtime move arrows over the captured board (Android overlay).
+    show_arrows: bool,
+    /// Latest live evaluation of the captured board, separate from a move operation.
+    live: Option<LiveHint>,
+    /// Resets the live turn tracker when the user explicitly starts over.
+    #[cfg(target_os = "android")]
+    live_reset: u64,
     history_valid: bool,
     input_in_flight: bool,
     confirmed_source: Option<CaptureBounds>,
@@ -77,6 +353,10 @@ impl Default for State {
             error: None,
             auto_mode: false,
             auto_color: false,
+            show_arrows: true,
+            live: None,
+            #[cfg(target_os = "android")]
+            live_reset: 0,
             history_valid: false,
             input_in_flight: false,
             confirmed_source: None,
@@ -99,6 +379,7 @@ pub struct Session {
     closed: AtomicBool,
     generation: AtomicU64,
     worker: Mutex<Option<JoinHandle<()>>>,
+    live_worker: Mutex<Option<(Arc<AtomicBool>, JoinHandle<()>)>>,
 }
 impl Default for Session {
     fn default() -> Self {
@@ -111,6 +392,7 @@ impl Default for Session {
             closed: AtomicBool::new(false),
             generation: AtomicU64::new(0),
             worker: Mutex::new(None),
+            live_worker: Mutex::new(None),
         }
     }
 }
@@ -245,7 +527,9 @@ impl Session {
             "engine":if s.human {"maia"} else {"stockfish"},"rating":s.rating,
             "human":{"ready":s.human_ready,"missing":s.human_missing,"path":s.human_path.as_ref().map(|p|p.to_string_lossy()),
                 "url":crate::maia::MODEL_URL,"sha256":crate::maia::MODEL_SHA256,"size":crate::maia::MODEL_SIZE},
-            "analysis":s.analysis.as_ref().map(|a|json!({"best_move":a.best_move,"updated_fen":a.updated_fen,"depth":a.depth,"score":score(a.score),"stopped":a.stopped}))})
+            "show_arrows":s.show_arrows,
+            "live":s.live.as_ref().map(live_json),
+            "analysis":s.analysis.as_ref().map(|a|json!({"best_move":a.best_move,"updated_fen":a.updated_fen,"depth":a.depth,"score":score(a.score),"stopped":a.stopped,"candidates":a.candidates.iter().take(MULTIPV).map(candidate_json).collect::<Vec<_>>()}))})
     }
     /// Maia's model takes roughly 100-200 MB; free it while Stockfish is selected. Switching
     /// back reloads it from disk in well under a second, with no download.
@@ -314,6 +598,8 @@ impl Session {
         if let Some(value) = args.get("queenside") {
             settings.queenside = value.as_bool().ok_or("Expected queenside boolean")?;
         }
+        #[cfg(target_os = "android")]
+        let starts_over = args.get("color").is_some();
         if let Some(value) = args.get("color") {
             // "auto" also starts over, so New game finds the color again.
             auto_color = value.as_str() == Some("auto");
@@ -344,6 +630,12 @@ impl Session {
                 self.cancel();
             }
             s.analysis = None;
+            s.live = None;
+        }
+        #[cfg(target_os = "android")]
+        if starts_over {
+            s.live_reset = s.live_reset.wrapping_add(1);
+            s.live = None;
         }
         if color != s.game.color_indicator {
             s.game_result = None;
@@ -392,11 +684,16 @@ impl Session {
         log::warn!(target:"capture","Capture lost: {reason}");
         crate::telemetry::record_capture_loss();
         self.stop();
-        let mut s = lock(&self.state);
-        s.capture_ready = false;
-        s.history_valid = false;
-        s.status = "Capture stopped; reconnect to continue".into();
-        s.error = Some(reason.chars().take(512).collect());
+        {
+            let mut s = lock(&self.state);
+            s.capture_ready = false;
+            s.history_valid = false;
+            s.live = None;
+            s.status = "Capture stopped; reconnect to continue".into();
+            s.error = Some(reason.chars().take(512).collect());
+        }
+        #[cfg(target_os = "android")]
+        self.interrupt_live_worker();
     }
     fn launch(
         self: &Arc<Self>,
@@ -419,12 +716,15 @@ impl Session {
             state.operation = Some(operation);
             state.error = None;
             state.download = None;
+            state.live = None;
             self.cancelled.store(false, Ordering::Release);
             id = self.generation.fetch_add(1, Ordering::AcqRel) + 1;
         }
         if let Some(old) = slot.take() {
             let _ = old.join();
         }
+        #[cfg(target_os = "android")]
+        self.interrupt_live_worker();
         let session = self.clone();
         log::info!(target:"session","Starting {operation} generation {id}");
         match thread::Builder::new()
@@ -456,6 +756,9 @@ impl Session {
                     state.input_in_flight = false;
                 }
                 state.operation = None;
+                drop(state);
+                #[cfg(target_os = "android")]
+                session.ensure_live_worker();
             }) {
             Ok(worker) => {
                 *slot = Some(worker);
@@ -466,6 +769,9 @@ impl Session {
                 state.busy = false;
                 state.auto_mode = false;
                 state.operation = None;
+                drop(state);
+                #[cfg(target_os = "android")]
+                self.ensure_live_worker();
                 Err(error.to_string())
             }
         }
@@ -570,6 +876,8 @@ impl Session {
                     state.status = "Stockfish ready".into();
                     state.download = None;
                 }
+                #[cfg(target_os = "android")]
+                session.ensure_live_worker();
                 if with_capture {
                     session.load_capture(id, &args)?;
                 }
@@ -577,13 +885,14 @@ impl Session {
             },
         )
     }
-    fn load_capture(&self, id: u64, args: &Value) -> Result<(), String> {
+    fn load_capture(self: &Arc<Self>, id: u64, args: &Value) -> Result<(), String> {
         {
             let mut state = lock(&self.state);
             if self.generation.load(Ordering::Acquire) != id {
                 return Ok(());
             }
             state.capture_ready = false;
+            state.live = None;
             state.status = "Initializing board detection...".into();
         }
         *lock(&self.vision) = None;
@@ -602,7 +911,6 @@ impl Session {
             target_os = "android"
         ))]
         {
-            use crate::desktop::Capture;
             let (mut capture, _input) = crate::desktop::open()?;
             capture.capture()?;
         }
@@ -616,7 +924,303 @@ impl Session {
         *lock(&self.vision) = Some(reader);
         state.capture_ready = true;
         state.status = "Ready to play".into();
+        drop(state);
+        #[cfg(target_os = "android")]
+        self.ensure_live_worker();
         Ok(())
+    }
+    /// Stops an in-flight live sample before a Play/Auto/initialization operation takes over.
+    #[cfg(target_os = "android")]
+    fn interrupt_live_worker(&self) {
+        if let Some((cancel, worker)) = lock(&self.live_worker).take() {
+            cancel.store(true, Ordering::Release);
+            drop(worker);
+        }
+    }
+    /// Realtime arrows use a separate worker from move execution; it only reads the display.
+    #[cfg(target_os = "android")]
+    fn ensure_live_worker(self: &Arc<Self>) {
+        let mut slot = lock(&self.live_worker);
+        if let Some((cancel, worker)) = slot.as_ref() {
+            if !worker.is_finished() && !cancel.load(Ordering::Acquire) {
+                return;
+            }
+        }
+        if let Some((cancel, _worker)) = slot.take() {
+            // The previous worker was already cancelled; it exits on its own without
+            // touching state. A fresh worker starts with its own cancellation token.
+            cancel.store(true, Ordering::Release);
+        }
+        if self.closed.load(Ordering::Acquire) || !lock(&self.state).show_arrows {
+            return;
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        let session = self.clone();
+        let thread_cancel = cancel.clone();
+        match thread::Builder::new()
+            .name("hxegine-live".into())
+            .spawn(move || session.live_loop(thread_cancel))
+        {
+            Ok(worker) => *slot = Some((cancel, worker)),
+            Err(error) => log::warn!(target:"live", "Cannot start live analysis: {error}"),
+        }
+    }
+    pub fn set_arrows(self: &Arc<Self>, enabled: bool) -> Result<(), String> {
+        if self.closed.load(Ordering::Acquire) {
+            return Err("Session is closed".into());
+        }
+        {
+            let mut state = lock(&self.state);
+            state.show_arrows = enabled;
+            if !enabled {
+                state.live = None;
+            }
+        }
+        if !enabled {
+            if let Some((cancel, worker)) = lock(&self.live_worker).take() {
+                cancel.store(true, Ordering::Release);
+                // Do not join on the caller's thread: the worker stops on its own after
+                // cancelling any in-flight search. A later enable uses its own token.
+                drop(worker);
+            }
+        } else {
+            #[cfg(target_os = "android")]
+            self.ensure_live_worker();
+        }
+        Ok(())
+    }
+    #[cfg(target_os = "android")]
+    fn live_loop(self: &Arc<Self>, cancel: Arc<AtomicBool>) {
+        let mut tracker = LiveTracker::default();
+        let mut key: Option<LiveKey> = None;
+        loop {
+            if cancel.load(Ordering::Acquire) || self.closed.load(Ordering::Acquire) {
+                break;
+            }
+            let (enabled, ready, next_key, known, has_live) = {
+                let generation = self.generation.load(Ordering::Acquire);
+                let mut s = lock(&self.state);
+                // A switch to Stockfish could not free Maia while this worker held it.
+                self.unload_unused_maia(&mut s);
+                (
+                    s.show_arrows,
+                    live_ready(&s),
+                    live_key(&s, generation),
+                    known_position(&s),
+                    s.live.is_some(),
+                )
+            };
+            if !enabled {
+                break;
+            }
+            if !ready {
+                live_sleep(&cancel, Duration::from_millis(180));
+                continue;
+            }
+            if key.as_ref() != Some(&next_key) {
+                tracker.reset();
+                key = Some(next_key);
+            }
+            if !has_live {
+                tracker.analyzed = None;
+            }
+            match self.live_sample(&cancel, &mut tracker, known.as_ref()) {
+                Ok(LiveOutcome::Hint(hint)) => {
+                    let mut s = lock(&self.state);
+                    let generation = self.generation.load(Ordering::Acquire);
+                    if !cancel.load(Ordering::Acquire)
+                        && !self.closed.load(Ordering::Acquire)
+                        && s.show_arrows
+                        && live_ready(&s)
+                        && live_key(&s, generation) == next_key
+                    {
+                        s.live = Some(hint);
+                    }
+                }
+                Ok(LiveOutcome::Unchanged) => {}
+                Ok(LiveOutcome::Skip) => {
+                    live_sleep(&cancel, Duration::from_millis(120));
+                    continue;
+                }
+                Err(error) => {
+                    log::debug!(target:"live", "Live analysis skipped: {error}");
+                    {
+                        let mut s = lock(&self.state);
+                        let generation = self.generation.load(Ordering::Acquire);
+                        if !cancel.load(Ordering::Acquire)
+                            && !self.closed.load(Ordering::Acquire)
+                            && s.show_arrows
+                            && live_key(&s, generation) == next_key
+                        {
+                            s.live = None;
+                        }
+                    }
+                    live_sleep(&cancel, Duration::from_millis(350));
+                    continue;
+                }
+            }
+            live_sleep(&cancel, LIVE_INTERVAL);
+        }
+    }
+    #[cfg(target_os = "android")]
+    fn live_sample(
+        &self,
+        cancel: &AtomicBool,
+        tracker: &mut LiveTracker,
+        known: Option<&KnownPosition>,
+    ) -> Result<LiveOutcome, String> {
+        let (color, auto_color, settings, human, rating) = {
+            let s = lock(&self.state);
+            if self.closed.load(Ordering::Acquire) || !s.show_arrows || !live_ready(&s) {
+                return Ok(LiveOutcome::Skip);
+            }
+            (
+                s.game.color_indicator,
+                s.auto_color,
+                s.settings.clone(),
+                s.human,
+                s.rating,
+            )
+        };
+        let mut vision = match self.vision.try_lock() {
+            Ok(vision) => vision,
+            Err(_) => return Ok(LiveOutcome::Skip),
+        };
+        let Some(reader) = vision.as_mut() else {
+            return Ok(LiveOutcome::Skip);
+        };
+        let (mut capture, _input) = crate::desktop::open()?;
+        let raw = crate::desktop::capture_positions(&mut capture, reader, true, cancel)?;
+        // Release the predictor before engine analysis so Play/Auto only waits for inference,
+        // not for the realtime search as well.
+        drop(vision);
+        if cancel.load(Ordering::Acquire) {
+            return Ok(LiveOutcome::Skip);
+        }
+        let orientation = if auto_color {
+            // Auto follows the side at the bottom even when the existing game stored a color.
+            match bottom_color(&raw.boxes)? {
+                Some(color) => color,
+                None => return Ok(LiveOutcome::Skip),
+            }
+        } else {
+            match color {
+                Some(color) => color,
+                None => return Ok(LiveOutcome::Skip),
+            }
+        };
+        let Some(board) = get_fen_from_position(orientation, &raw.boxes)? else {
+            return Ok(LiveOutcome::Skip);
+        };
+        capture.validate_board(board.geometry)?;
+        let turn = tracker.turn_for(&board.fen, orientation, known);
+        if turn != orientation {
+            tracker.analyzed = None;
+            return Ok(LiveOutcome::Hint(LiveHint {
+                fen: board.fen,
+                geometry: board.geometry,
+                source: raw.source,
+                orientation,
+                depth: 0,
+                score: None,
+                candidates: Vec::new(),
+            }));
+        }
+        let fen = update_fen_castling_rights(
+            orientation,
+            settings.kingside,
+            settings.queenside,
+            &board.fen,
+        )?;
+        if tracker.already_analyzed(&fen) {
+            return Ok(LiveOutcome::Unchanged);
+        }
+        if lock(&self.state).busy {
+            return Ok(LiveOutcome::Skip);
+        }
+        let (depth, score_value, candidates) = if human {
+            let mut engine = match self.engine.try_lock() {
+                Ok(engine) => engine,
+                Err(_) => return Ok(LiveOutcome::Skip),
+            };
+            let engine = engine.as_mut().ok_or("Engine is unavailable")?;
+            let legal = engine
+                .legal_moves(&fen, cancel)
+                .map_err(|e| e.to_string())?;
+            if legal.is_empty() {
+                tracker.mark_analyzed(&fen);
+                return Ok(LiveOutcome::Hint(LiveHint {
+                    fen,
+                    geometry: board.geometry,
+                    source: raw.source,
+                    orientation,
+                    depth: 0,
+                    score: None,
+                    candidates: Vec::new(),
+                }));
+            }
+            let mut maia = match self.maia.try_lock() {
+                Ok(maia) => maia,
+                Err(_) => return Ok(LiveOutcome::Skip),
+            };
+            let model = maia.as_mut().ok_or("Maia model is unavailable")?;
+            let prediction = model.predict(&fen, &legal, rating, rating)?;
+            let candidates = prediction
+                .odds
+                .iter()
+                .take(MULTIPV)
+                .map(|(mv, p)| Candidate {
+                    mv: mv.clone(),
+                    score: None,
+                    probability: (p * 100.0).round().clamp(0.0, 100.0) as u8,
+                })
+                .collect();
+            (0, None, candidates)
+        } else {
+            let mut engine = match self.engine.try_lock() {
+                Ok(engine) => engine,
+                Err(_) => return Ok(LiveOutcome::Skip),
+            };
+            let engine = engine.as_mut().ok_or("Engine is unavailable")?;
+            let depth = settings.depth.min(LIVE_DEPTH_CAP).max(1);
+            let analysis = engine
+                .get_best_move(depth, &fen, cancel, |_, _| {})
+                .map_err(|e| e.to_string())?;
+            let mut candidates = analysis.candidates;
+            if candidates.is_empty() {
+                if let Some(mv) = analysis.best_move {
+                    candidates.push(Candidate {
+                        mv,
+                        score: analysis.score,
+                        probability: crate::engine::win_probability(analysis.score),
+                    });
+                }
+            }
+            (analysis.depth, analysis.score, candidates)
+        };
+        if cancel.load(Ordering::Acquire) {
+            return Ok(LiveOutcome::Skip);
+        }
+        {
+            let s = lock(&self.state);
+            if self.closed.load(Ordering::Acquire)
+                || !s.show_arrows
+                || !live_ready(&s)
+                || (!auto_color && s.game.color_indicator != color)
+            {
+                return Ok(LiveOutcome::Skip);
+            }
+        }
+        tracker.mark_analyzed(&fen);
+        Ok(LiveOutcome::Hint(LiveHint {
+            fen,
+            geometry: board.geometry,
+            source: raw.source,
+            orientation,
+            depth,
+            score: score_value,
+            candidates,
+        }))
     }
     pub fn initialize_capture(self: &Arc<Self>, args: &Value) -> Result<(), String> {
         let args = args.clone();
@@ -745,6 +1349,7 @@ impl Session {
                     depth,
                     score,
                     stopped: false,
+                    candidates: Vec::new(),
                 });
             }
             Progress::Candidate(analysis) => {
@@ -1011,6 +1616,7 @@ impl Session {
                             score: score_value,
                             depth,
                             stopped: false,
+                            candidates: Vec::new(),
                         });
                     }
                 });
@@ -1037,7 +1643,14 @@ impl Session {
             return;
         }
         self.stop();
+        let live = lock(&self.live_worker).take();
+        if let Some((cancel, _)) = &live {
+            cancel.store(true, Ordering::Release);
+        }
         if let Some(worker) = lock(&self.worker).take() {
+            let _ = worker.join();
+        }
+        if let Some((_, worker)) = live {
             let _ = worker.join();
         }
         *lock(&self.engine) = None;
@@ -1134,6 +1747,7 @@ mod tests {
                         score: Some(Score::Centipawns(0)),
                         depth: 10,
                         stopped: false,
+                        candidates: Vec::new(),
                     });
                 }
                 played(
@@ -1145,6 +1759,7 @@ mod tests {
                             score,
                             depth: 10,
                             stopped: false,
+                            candidates: Vec::new(),
                         },
                         confirmed_fen: confirmed.then(|| "k7/1Q6/2K5/8/8/8/8/8 b - - 1 1".into()),
                         geometry: hxegine_core::board::BoardGeometry::new(0., 0., 80.).unwrap(),
@@ -1365,6 +1980,7 @@ mod tests {
                     score: None,
                     depth: 15,
                     stopped: false,
+                    candidates: Vec::new(),
                 }),
             )
             .unwrap();
@@ -1380,6 +1996,7 @@ mod tests {
                         score: None,
                         depth: 15,
                         stopped: false,
+                        candidates: Vec::new(),
                     },
                     confirmed_fen: Some(fen.into()),
                     geometry: hxegine_core::board::BoardGeometry::new(0., 0., 80.).unwrap(),
@@ -1402,6 +2019,152 @@ mod tests {
             before["think_samples"].as_u64().unwrap() + 1
         );
         assert!(after["average_think_ms"].is_number());
+    }
+    #[test]
+    fn single_move_detection_covers_castling_promotion_and_en_passant() {
+        let start = "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1";
+        assert!(single_move_by(
+            start,
+            "r3k2r/8/8/8/8/8/8/R4RK1 b kq - 1 1",
+            Color::White
+        ));
+        assert!(single_move_by(
+            start,
+            "r3k2r/8/8/8/8/8/8/2KR3R b kq - 1 1",
+            Color::White
+        ));
+        let black = "r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 0 1";
+        assert!(single_move_by(
+            black,
+            "r4rk1/8/8/8/8/8/8/R3K2R w KQ - 1 1",
+            Color::Black
+        ));
+        assert!(single_move_by(
+            black,
+            "2kr3r/8/8/8/8/8/8/R3K2R w KQ - 1 1",
+            Color::Black
+        ));
+        // Castling is not a move by the other side or a two-ply sequence.
+        assert!(!single_move_by(
+            start,
+            "r3k2r/8/8/8/8/8/8/R4RK1 b kq - 1 1",
+            Color::Black
+        ));
+        assert!(single_move_by(
+            "4k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+            "N3k3/8/8/8/8/8/8/4K3 b - - 0 1",
+            Color::White
+        ));
+        // A promotion capture replaces the enemy piece and hollows the origin square.
+        assert!(single_move_by(
+            "r3k3/1P6/8/8/8/8/8/4K3 w - - 0 1",
+            "Q3k3/8/8/8/8/8/8/4K3 b - - 0 1",
+            Color::White
+        ));
+        assert!(single_move_by(
+            "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1",
+            "4k3/8/3P4/8/8/8/8/4K3 b - - 0 1",
+            Color::White
+        ));
+        assert!(single_move_by(
+            "4k3/8/8/8/3Pp3/8/8/4K3 b - d3 0 1",
+            "4k3/8/8/8/8/3p4/8/4K3 w - - 0 1",
+            Color::Black
+        ));
+        assert!(!single_move_by(
+            "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2",
+            Color::White
+        ));
+    }
+    #[test]
+    fn live_tracker_alternates_turns_and_follows_known_history() {
+        let mut tracker = LiveTracker::default();
+        let white_turn = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+        let black_turn = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1";
+        let white_reply = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2";
+        assert_eq!(
+            tracker.turn_for(white_turn, Color::White, None),
+            Color::White
+        );
+        assert_eq!(
+            tracker.turn_for(black_turn, Color::White, None),
+            Color::Black
+        );
+        assert_eq!(
+            tracker.turn_for(white_reply, Color::White, None),
+            Color::White
+        );
+        let known = KnownPosition {
+            fen: black_turn.into(),
+            geometry: BoardGeometry::new(0., 0., 80.).unwrap(),
+            source: CaptureBounds {
+                x: 0,
+                y: 0,
+                width: 800,
+                height: 800,
+            },
+        };
+        assert_eq!(
+            tracker.turn_for(black_turn, Color::White, Some(&known)),
+            Color::Black
+        );
+        tracker.reset();
+        assert_eq!(
+            tracker.turn_for(black_turn, Color::Black, None),
+            Color::Black
+        );
+    }
+    #[test]
+    fn live_snapshot_exposes_candidates_and_screen_arrows_and_can_be_disabled() {
+        let session = Arc::new(Session::default());
+        {
+            let mut state = lock(&session.state);
+            state.game.color_indicator = Some(Color::White);
+            state.live = Some(LiveHint {
+                fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1".into(),
+                geometry: BoardGeometry::new(100., 50., 80.).unwrap(),
+                source: CaptureBounds {
+                    x: -1000,
+                    y: 200,
+                    width: 1920,
+                    height: 1080,
+                },
+                orientation: Color::White,
+                depth: 10,
+                score: Some(Score::Centipawns(35)),
+                candidates: vec![
+                    Candidate {
+                        mv: "e2e4".into(),
+                        score: Some(Score::Centipawns(35)),
+                        probability: 55,
+                    },
+                    Candidate {
+                        mv: "d2d4".into(),
+                        score: Some(Score::Centipawns(20)),
+                        probability: 53,
+                    },
+                ],
+            });
+        }
+        let snapshot = session.snapshot();
+        assert_eq!(snapshot["show_arrows"], true);
+        let live = &snapshot["live"];
+        assert_eq!(live["orientation"], "w");
+        assert_eq!(live["candidates"][0]["move"], "e2e4");
+        assert_eq!(live["candidates"][0]["probability"], 55);
+        let arrow = &live["arrows"][0];
+        assert_eq!(arrow["move"], "e2e4");
+        assert_eq!(arrow["probability"], 55);
+        // e2 -> e4 on a White-bottom board using frame plus source coordinates.
+        assert_eq!(arrow["x1"].as_f64(), Some(-540.0));
+        assert_eq!(arrow["y1"].as_f64(), Some(770.0));
+        assert_eq!(arrow["x2"].as_f64(), Some(-540.0));
+        assert_eq!(arrow["y2"].as_f64(), Some(610.0));
+        session.set_arrows(false).unwrap();
+        let snapshot = session.snapshot();
+        assert_eq!(snapshot["show_arrows"], false);
+        assert_eq!(snapshot["live"], Value::Null);
     }
     #[test]
     fn another_session_cannot_start_desktop_work_while_a_move_owns_input() {

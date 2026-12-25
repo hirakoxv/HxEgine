@@ -79,6 +79,7 @@ impl Engine {
                 score: Some(Score::Centipawns(30)),
                 depth: 15,
                 stopped: false,
+                candidates: Vec::new(),
             }),
             fen: String::new(),
             stop: false,
@@ -1368,6 +1369,7 @@ fn no_legal_move_and_capture_failure_never_send_input() {
         score: None,
         depth: 15,
         stopped: false,
+        candidates: Vec::new(),
     });
     let result = controller::play(
         &mut source,

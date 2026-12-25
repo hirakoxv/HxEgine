@@ -681,6 +681,7 @@ pub fn play_position(
                     score: None,
                     depth: 0,
                     stopped: false,
+                    candidates: Vec::new(),
                 },
                 confirmed_fen: None,
                 geometry: known.geometry,

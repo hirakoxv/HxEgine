@@ -39,6 +39,13 @@ pub enum Score {
     Centipawns(i32),
     Mate(i32),
 }
+/// One MultiPV root move with its evaluation and win probability from the mover's view.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Candidate {
+    pub mv: String,
+    pub score: Option<Score>,
+    pub probability: u8,
+}
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Analysis {
     pub best_move: Option<String>,
@@ -46,6 +53,24 @@ pub struct Analysis {
     pub score: Option<Score>,
     pub depth: u32,
     pub stopped: bool,
+    /// Root moves best-first: Stockfish's MultiPV lines, or Maia's likeliest moves.
+    pub candidates: Vec<Candidate>,
+}
+/// Number of root moves shown as arrows/percentages.
+pub const MULTIPV: usize = 3;
+
+/// Expected score for the side to move, 0–100%, from a UCI score.
+pub fn win_probability(score: Option<Score>) -> u8 {
+    let value = match score {
+        Some(Score::Mate(n)) => {
+            return if n > 0 { 100 } else { 0 };
+        }
+        Some(Score::Centipawns(cp)) => cp as f64,
+        None => return 0,
+    };
+    // Lichess-style logistic curve: +100 cp is about 59%, 0 cp is even.
+    let expected = 1.0 / (1.0 + (-0.00368208 * value).exp());
+    (expected * 100.0).round().clamp(0.0, 100.0) as u8
 }
 
 /// One owner serializes all engine IO; UI threads send commands to that owner.
@@ -90,6 +115,8 @@ impl EngineService {
         for option in &self.options {
             process.send(option)?;
         }
+        // Ask for the top root moves so overlays can show several arrows.
+        process.send(&format!("setoption name MultiPV value {MULTIPV}"))?;
         process.ready(self.timeouts.handshake, cancelled)?;
         self.process = Some(process);
         log::info!(target:"engine","Stockfish UCI/config handshake ready");
@@ -457,7 +484,11 @@ impl EngineProcess {
             score: None,
             depth: 0,
             stopped: false,
+            candidates: Vec::new(),
         };
+        // multipv index -> (move from the latest pv line, latest score)
+        let mut root_moves: std::collections::BTreeMap<usize, (Option<String>, Option<Score>)> =
+            std::collections::BTreeMap::new();
         loop {
             if !analysis.stopped
                 && (cancelled.load(Ordering::Acquire) || Instant::now() >= deadline)
@@ -481,21 +512,40 @@ impl EngineProcess {
             };
             let parts: Vec<_> = line.split_whitespace().collect();
             if parts.first() == Some(&"info") {
-                // Secondary variations must not replace the chosen move's score or mate result.
-                if parts.windows(2).any(|p| p[0] == "multipv" && p[1] != "1") {
+                let multipv = parts
+                    .windows(2)
+                    .find(|p| p[0] == "multipv")
+                    .and_then(|p| p[1].parse::<usize>().ok())
+                    .unwrap_or(1);
+                if !(1..=64).contains(&multipv) {
                     continue;
                 }
-                if let Some(d) = parts
-                    .windows(2)
-                    .find(|p| p[0] == "depth")
-                    .and_then(|p| p[1].parse().ok())
-                {
-                    analysis.depth = d;
+                // Secondary variations must not replace the chosen move's score or mate result.
+                if multipv == 1 {
+                    if let Some(d) = parts
+                        .windows(2)
+                        .find(|p| p[0] == "depth")
+                        .and_then(|p| p[1].parse().ok())
+                    {
+                        analysis.depth = d;
+                    }
+                    if let Some(score) = parse_score(&parts) {
+                        analysis.score = Some(score);
+                    }
+                    progress(analysis.depth, analysis.score);
                 }
+                let entry = root_moves.entry(multipv).or_default();
                 if let Some(score) = parse_score(&parts) {
-                    analysis.score = Some(score);
+                    entry.1 = Some(score);
                 }
-                progress(analysis.depth, analysis.score);
+                if let Some(mv) = parts
+                    .iter()
+                    .position(|p| *p == "pv")
+                    .and_then(|i| parts.get(i + 1))
+                    .filter(|mv| Move::parse(mv).is_ok())
+                {
+                    entry.0 = Some((*mv).to_owned());
+                }
             }
             if parts.first() == Some(&"bestmove") {
                 let value = *parts
@@ -510,6 +560,33 @@ impl EngineProcess {
         }
         if cancelled.load(Ordering::Acquire) {
             return Err(interrupted());
+        }
+        // Fill root moves best-first, keeping the primary bestmove authoritative.
+        if let Some(best) = &analysis.best_move {
+            root_moves.entry(1).or_default().0 = Some(best.clone());
+        }
+        for (index, (mv, score)) in root_moves {
+            let (mv, score) = if index == 1 {
+                (analysis.best_move.clone().or(mv), analysis.score.or(score))
+            } else {
+                (mv, score)
+            };
+            let Some(mv) = mv else { continue };
+            if analysis
+                .candidates
+                .iter()
+                .any(|candidate| candidate.mv == mv)
+            {
+                continue;
+            }
+            analysis.candidates.push(Candidate {
+                probability: win_probability(score),
+                mv,
+                score,
+            });
+        }
+        if analysis.best_move.is_none() {
+            analysis.candidates.clear();
         }
         if let Some(value) = &analysis.best_move {
             analysis.updated_fen =

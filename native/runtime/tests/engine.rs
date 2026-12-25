@@ -1,4 +1,4 @@
-use hxegine_runtime::engine::{EngineService, Score, Timeouts};
+use hxegine_runtime::engine::{win_probability, EngineService, Score, Timeouts};
 use std::{
     io::{self, BufRead, Write},
     process::Command,
@@ -81,6 +81,12 @@ fn fake_engine() {
                 "critical" => println!("info string CRITICAL ERROR: Incorrect number of kings"),
                 "invalid_move" => println!("bestmove nope"),
                 "multipv" => println!("info depth 5 multipv 1 score cp 31\ninfo depth 5 multipv 2 score mate 1\nbestmove e2e4"),
+                "multipv_pv" => {
+                    println!("info depth 6 multipv 1 score cp 120 pv e2e4 e7e5");
+                    println!("info depth 6 multipv 2 score cp 30 pv d2d4 d7d5");
+                    println!("info depth 6 multipv 3 score mate -3 pv g1f3");
+                    println!("bestmove e2e4 ponder e7e5");
+                }
                 _ => {
                     println!("info depth 1 score mate -1");
                     println!("info depth 2 score cp 12");
@@ -252,6 +258,28 @@ fn secondary_variations_cannot_turn_the_best_moves_score_into_checkmate() {
     assert_eq!(analysis.best_move.as_deref(), Some("e2e4"));
     assert_eq!(analysis.score, Some(Score::Centipawns(31)));
     assert!(!progress.contains(&Some(Score::Mate(1))));
+}
+
+#[test]
+fn multipv_lines_become_ranked_candidates_with_win_probabilities() {
+    assert_eq!(win_probability(None), 0);
+    assert_eq!(win_probability(Some(Score::Centipawns(0))), 50);
+    assert_eq!(win_probability(Some(Score::Mate(1))), 100);
+    assert_eq!(win_probability(Some(Score::Mate(-2))), 0);
+    let mut engine = service("multipv_pv");
+    let analysis = engine
+        .get_best_move(6, START, &AtomicBool::new(false), |_, _| {})
+        .unwrap();
+    assert_eq!(analysis.best_move.as_deref(), Some("e2e4"));
+    assert_eq!(analysis.score, Some(Score::Centipawns(120)));
+    let moves: Vec<_> = analysis.candidates.iter().map(|c| c.mv.as_str()).collect();
+    assert_eq!(moves, ["e2e4", "d2d4", "g1f3"]);
+    assert_eq!(analysis.candidates[0].score, Some(Score::Centipawns(120)));
+    assert_eq!(analysis.candidates[1].score, Some(Score::Centipawns(30)));
+    assert_eq!(analysis.candidates[2].score, Some(Score::Mate(-3)));
+    assert!(analysis.candidates[0].probability > analysis.candidates[1].probability);
+    assert!(analysis.candidates[1].probability > 50);
+    assert_eq!(analysis.candidates[2].probability, 0);
 }
 
 #[test]

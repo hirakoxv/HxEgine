@@ -252,6 +252,97 @@ fn replacing_capture_during_dispatch_reports_uncertain_and_ignores_old_callback(
     assert!(bridge.take_action(next).is_none());
 }
 #[test]
+fn arrow_layer_restores_covered_pixels_and_rejects_stale_frames() {
+    let (bridge, epoch) = ready();
+    let source = [0xFFu8, 0x80, 0x40];
+    let under = [100u8, 150, 200];
+    let alpha = 204u32;
+    let mut pixels = vec![0u8; 30_000];
+    // A 10x10 arrow layer at (20, 30); local pixel (2, 3) is display pixel (22, 33).
+    let screen_offset = 33 * 100 + 22;
+    for (channel, (src, dst)) in source.iter().zip(under).enumerate() {
+        pixels[screen_offset * 3 + channel] =
+            ((u32::from(*src) * alpha + u32::from(dst) * (255 - alpha) + 127) / 255) as u8;
+    }
+    let local = 3 * 10 + 2;
+    let argb = (alpha << 24)
+        | (u32::from(source[0]) << 16)
+        | (u32::from(source[1]) << 8)
+        | u32::from(source[2]);
+    bridge
+        .arrow_layer(epoch, 20, 30, 10, 10, &[(local, argb)])
+        .unwrap();
+    assert!(bridge.take_frame_request(epoch));
+    bridge
+        .frame(
+            epoch,
+            RgbFrame::new(100, 100, pixels.clone()).unwrap(),
+            Duration::ZERO,
+        )
+        .unwrap();
+    assert!(
+        bridge.take_frame_request(epoch),
+        "frames before the settle delay must not satisfy the capture request"
+    );
+    thread::sleep(Duration::from_millis(80));
+    bridge
+        .frame(
+            epoch,
+            RgbFrame::new(100, 100, pixels).unwrap(),
+            Duration::ZERO,
+        )
+        .unwrap();
+    let (mut capture, _) = bridge.open().unwrap();
+    let frame = capture.capture().unwrap();
+    let restored = &frame.image.pixels()[screen_offset * 3..screen_offset * 3 + 3];
+    for (actual, expected) in restored.iter().zip(under) {
+        assert!(
+            (i32::from(*actual) - i32::from(expected)).abs() <= 1,
+            "{actual} vs {expected}"
+        );
+    }
+    // Clearing drops the old frame and waits for a fresh, arrow-free capture.
+    bridge
+        .arrow_layer(epoch, 20, 30, 10, 10, &[(local, argb)])
+        .unwrap();
+    assert!(bridge.take_frame_request(epoch));
+    bridge.arrow_layer(epoch, 0, 0, 0, 0, &[]).unwrap();
+    assert!(bridge.take_frame_request(epoch));
+    let clean = vec![9u8; 30_000];
+    bridge
+        .frame(
+            epoch,
+            RgbFrame::new(100, 100, clean.clone()).unwrap(),
+            Duration::ZERO,
+        )
+        .unwrap();
+    assert!(bridge.take_frame_request(epoch));
+    thread::sleep(Duration::from_millis(80));
+    bridge
+        .frame(
+            epoch,
+            RgbFrame::new(100, 100, clean).unwrap(),
+            Duration::ZERO,
+        )
+        .unwrap();
+    let frame = capture.capture().unwrap();
+    assert_eq!(frame.image.pixels()[screen_offset * 3], 9);
+    // Bounds, order and alpha are validated before any layer is stored.
+    assert!(bridge
+        .arrow_layer(epoch, 95, 0, 10, 10, &[(1, argb)])
+        .is_err());
+    assert!(bridge
+        .arrow_layer(epoch, 0, 0, 10, 10, &[(0, 0xFFFF_FFFF)])
+        .is_err());
+    assert!(bridge
+        .arrow_layer(epoch, 0, 0, 10, 10, &[(0, 0x00FF_FFFF)])
+        .is_err());
+    assert!(bridge
+        .arrow_layer(epoch, 0, 0, 10, 10, &[(2, argb), (1, argb)])
+        .is_err());
+    assert!(bridge.arrow_layer(epoch + 1, 0, 0, 0, 0, &[]).is_err());
+}
+#[test]
 fn overlay_is_masked_and_a_covered_board_is_rejected() {
     use hxegine_core::board::BoardGeometry;
     let (bridge, epoch) = ready();

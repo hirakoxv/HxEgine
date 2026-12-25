@@ -52,6 +52,8 @@ class PhoneOverlay(private val service: AccessibilityService) {
     private var play: Button? = null
     private var auto: Button? = null
     private var stop: Button? = null
+    private var arrowsButton: Button? = null
+    private val arrows = ArrowOverlay(service)
     private val root = LinearLayout(service).apply {
         orientation = LinearLayout.VERTICAL
         background = GradientDrawable().apply { setColor(Color.rgb(33, 22, 23)); setStroke(dp(1), Color.rgb(74, 45, 47)) }
@@ -277,7 +279,7 @@ class PhoneOverlay(private val service: AccessibilityService) {
         catch(error: Exception) {PilotRuntime.platformError="Cannot open dashboard: ${error.message}"}
     }
     private fun render() {
-        root.removeAllViews();bubble=null;identity=null;side=null;title=null;play=null;auto=null;stop=null
+        root.removeAllViews();bubble=null;identity=null;side=null;title=null;play=null;auto=null;stop=null;arrowsButton=null
         (root.background as GradientDrawable).cornerRadius=dp(if(expanded)16 else 24).toFloat()
         if (expanded) renderPanel() else renderBubble()
         update(state)
@@ -302,7 +304,7 @@ class PhoneOverlay(private val service: AccessibilityService) {
         root.addView(createHeader(largeText))
         root.addView(View(service).apply {setBackgroundColor(Color.rgb(74,45,47))},
             LinearLayout.LayoutParams(-1,dp(1)).apply {topMargin=dp(2);bottomMargin=dp(4)})
-        root.addView(createControls(largeText))
+        root.addView(createControls())
     }
     private fun createHeader(largeText: Boolean): LinearLayout {
         val header=LinearLayout(service)
@@ -333,33 +335,45 @@ class PhoneOverlay(private val service: AccessibilityService) {
         },LinearLayout.LayoutParams(dp(48),dp(48)))
         return header
     }
-    private fun createControls(largeText: Boolean): LinearLayout {
+    private fun createControls(): LinearLayout {
         val controls=LinearLayout(service).apply {
             isBaselineAligned=false
-            orientation=if(largeText)LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            orientation=LinearLayout.VERTICAL
+        }
+        val row=LinearLayout(service).apply {
+            isBaselineAligned=false;orientation=LinearLayout.HORIZONTAL
+        }
+        val second=LinearLayout(service).apply {
+            isBaselineAligned=false;orientation=LinearLayout.HORIZONTAL
         }
         play=button("Play","Play next move") {command("play")}.apply {
             backgroundTintList=buttonTint(Color.rgb(201,74,64))
         }
         auto=button("Auto","Toggle automatic moves") {command("set_auto",JSONObject().put("enabled",!state.optBoolean("auto_mode")))}
         stop=button("Stop","Stop HxEgine") {command("stop")}.apply {backgroundTintList=buttonTint(Color.rgb(142,48,42))}
+        for((index,control) in listOf(play,auto,stop).withIndex()) {
+            val size=LinearLayout.LayoutParams(0,dp(48),1f)
+            if(index>0) size.marginStart=dp(4)
+            row.addView(control,size)
+        }
+        arrowsButton=button("Arrows on","Toggle live move arrows") {
+            command("set_arrows",JSONObject().put("enabled",!state.optBoolean("show_arrows")))
+        }.apply {textSize=12f;setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,12f)}
         val exit=button("×","Stop sharing and exit HxEgine") {PilotRuntime.exit(service)}.apply {
             textSize=22f;setTypeface(null,Typeface.NORMAL);setTextColor(Color.rgb(255,180,171))
             backgroundTintList=buttonTint(Color.rgb(58,35,36))
         }
-        for((index,control) in listOf(play,auto,stop,exit).withIndex()) {
-            val size=if(controls.orientation==LinearLayout.HORIZONTAL)LinearLayout.LayoutParams(0,dp(48),1f) else LinearLayout.LayoutParams(-1,dp(48))
-            if(index>0) {
-                if(controls.orientation==LinearLayout.HORIZONTAL) size.marginStart=dp(4) else size.topMargin=dp(4)
-            }
-            controls.addView(control,size)
-        }
+        second.addView(arrowsButton,LinearLayout.LayoutParams(0,dp(44),1f))
+        second.addView(exit,LinearLayout.LayoutParams(dp(48),dp(44)).apply {marginStart=dp(4)})
+        controls.addView(row,LinearLayout.LayoutParams(-1,dp(48)))
+        controls.addView(second,LinearLayout.LayoutParams(-1,dp(44)).apply {topMargin=dp(4)})
         return controls
     }
     fun update(snapshot: JSONObject) {
         if (closed) return
         state=snapshot
         syncBoard()
+        arrows.update(snapshot)
         val busy=state.optBoolean("busy")
         updateBubble(busy)
         identity?.text=if(state.optString("engine")=="maia")"Maia ${state.optInt("rating",1500)}" else "Depth ${state.optInt("depth",10)}"
@@ -423,10 +437,18 @@ class PhoneOverlay(private val service: AccessibilityService) {
         auto?.isSelected=state.optBoolean("auto_mode")
         auto?.contentDescription=if(state.optBoolean("auto_mode"))"Turn automatic moves off" else "Turn automatic moves on"
         stop?.isEnabled=busy || state.optBoolean("auto_mode")
+        val arrowsOn=state.optBoolean("show_arrows")
+        arrowsButton?.apply {
+            text=if(arrowsOn)"Arrows on" else "Arrows off"
+            isActivated=arrowsOn
+            isEnabled=state.optBoolean("capture_ready") || arrowsOn
+            contentDescription=if(arrowsOn)"Turn live move arrows off" else "Turn live move arrows on"
+        }
     }
     fun close() {
         if (closed) return
         closed=true
+        arrows.close()
         windows.removeViewImmediate(root)
         if(epoch!=0L && epoch==PilotRuntime.captureEpoch) PlatformBridge.overlay(epoch,0,0,0,0,false)
         epoch=0

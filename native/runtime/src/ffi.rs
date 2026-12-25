@@ -121,6 +121,12 @@ pub fn request(value: Value) -> Result<Value, String> {
                 session.stop();
             }
         }
+        "set_arrows" => session.set_arrows(
+            value
+                .get("enabled")
+                .and_then(Value::as_bool)
+                .ok_or("Expected enabled boolean")?,
+        )?,
         "analyze" => session.analyze(
             value
                 .get("fen")
