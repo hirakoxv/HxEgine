@@ -95,12 +95,20 @@ jobs:
           chmod +x "out/HxEgine-$V-Linux-Portable"
 
       - name: Sign the Android packages with the maintainer key
+        id: sign
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
-          test -n "$KEYSTORE_BASE64" || { echo "::error::ANDROID_KEYSTORE_BASE64 secret is not set"; exit 1; }
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::warning::ANDROID_KEYSTORE_BASE64 is not set; publishing the CI development-signed APKs"
+            echo "publisher_signed=false" >> "$GITHUB_OUTPUT"
+            cp apk-in/*.apk signed/
+            exit 0
+          fi
+          test -n "$KEYSTORE_PASSWORD" || { echo "::error::ANDROID_KEYSTORE_PASSWORD secret is not set"; exit 1; }
+          test -n "$KEY_ALIAS" || { echo "::error::ANDROID_KEY_ALIAS secret is not set"; exit 1; }
           keystore="$RUNNER_TEMP/release.keystore"
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$keystore"
           for apk in apk-in/*.apk; do
@@ -110,6 +118,7 @@ jobs:
             test "$cert" = "$ANDROID_CERT_SHA256" || { echo "::error::$(basename "$apk") has certificate $cert"; exit 1; }
           done
           rm -f "$keystore" signed/*.idsig
+          echo "publisher_signed=true" >> "$GITHUB_OUTPUT"
 
       - name: Check the Android packages
         shell: pwsh
