@@ -1428,7 +1428,7 @@ class _PilotControlsState extends State<PilotControls> {
             '${humanDelayMax.toStringAsFixed(1)} s',
           ),
           semanticFormatterCallback: (value) =>
-              'Think delay ${value.start.toStringAsFixed(1)} to ${value.end.toStringAsFixed(1)} seconds',
+              'Think delay ${value.toStringAsFixed(1)} seconds',
           onChanged: (value) => controller.configure({
             'human_delay_min': (value.start * 2).round() / 2,
             'human_delay_max': (value.end * 2).round() / 2,
