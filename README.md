@@ -14,6 +14,9 @@ for the one-time engine/model download and optional update checks.
 - Maia-2 human mode with rating from Under 1100 to 2000+
 - Auto play, castling rights, drag or click move input
 - Live move arrows with percentages on Android, including while Auto analyzes your turn, drawn over the board without blocking input
+- Arrow customization on Android: one to three candidates, custom color, thickness, opacity and solid, dashed or outline lines
+- Manual board calibration fallback in Diagnostics: board rectangle, fallback color, and corrected FEN when automatic detection or piece reading fails
+- Human-like play: randomized think delay, occasional longer pauses, and varied pointer/touch trajectories over either engine
 - Global shortcuts on desktop and a floating control bubble on Android
 - Windows, Linux, macOS and Android builds
 
@@ -53,6 +56,19 @@ Android and desktop CI are defined in
 While playing, `P` plays the next move, `A` toggles Auto, `Esc` stops and goes
 back to the color screen. `←` / `→` change depth (Stockfish) or rating (Maia).
 
+On Android, **Arrow style** under the settings controls candidate count, line
+style, thickness, opacity and color (presets or a custom hex value). **Human-like
+play** adds a randomized think delay, an occasional longer pause and variable
+pointer/touch timing and trajectories on top of either engine.
+
+If automatic detection picks the wrong board area, or piece reading fails, open
+**Diagnostics / logs** in the help menu and expand **Manual calibration**. Enter
+the board rectangle in percent of the captured frame (or tap **Use detected**),
+pick a fallback color for Auto, and optionally store a corrected FEN. The
+corrected FEN is only used when automatic piece reading fails; its active side
+follows the selected Play/Auto color, and manual calibration can be cleared at
+any time.
+
 ## Troubleshooting and logs
 
 Open the help button in the header and choose **Diagnostics / logs**. The log
@@ -71,7 +87,8 @@ More notes live in [docs/ENGINE_CONFIG.md](docs/ENGINE_CONFIG.md) and
 ## Design
 
 The interface uses a low-glare red-charcoal palette and a compact instrument
-layout. Tokens and rules are documented in [docs/DESIGN.md](docs/DESIGN.md).
+layout over the main-screen artwork. Tokens and rules are documented in
+[docs/DESIGN.md](docs/DESIGN.md).
 
 ## License
 

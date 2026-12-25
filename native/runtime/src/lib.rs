@@ -1,5 +1,8 @@
 //! Native services ported from src/services and src/utils.
+// The session snapshot is one large json! literal; give macro expansion headroom.
+#![recursion_limit = "256"]
 pub mod android;
+pub mod calibration;
 pub mod controller;
 pub mod cpu;
 pub mod desktop;

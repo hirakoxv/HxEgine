@@ -1,4 +1,7 @@
-use hxegine_core::{board::Point, config::MoveMode};
+use hxegine_core::{
+    board::Point,
+    config::{MoveMode, Settings},
+};
 use hxegine_runtime::{
     android::{rgba_frame, Bridge},
     controller::Automation,
@@ -182,6 +185,34 @@ fn cancellation_before_dispatch_does_not_leave_a_queued_gesture() {
         Err(InputError::Cancelled { dispatched: false })
     );
     assert!(bridge.take_action(epoch).is_none());
+}
+#[test]
+fn human_like_android_gestures_vary_duration_and_send_curve_variation() {
+    let (bridge, epoch) = ready();
+    let (_, mut input) = bridge.open().unwrap();
+    input.configure(&Settings {
+        humanize: true,
+        human_variation: 0.5,
+        ..Settings::default()
+    });
+    let job =
+        thread::spawn(move || input.move_piece(A, B, MoveMode::Drag, &AtomicBool::new(false)));
+    let varied = action(&bridge, epoch);
+    assert_eq!(varied["variation"], 0.5);
+    let duration = varied["duration"].as_u64().unwrap();
+    assert!((140..=260).contains(&duration), "{duration}");
+    bridge.complete(epoch, varied["id"].as_u64().unwrap(), 0);
+    assert_eq!(job.join().unwrap(), Ok(()));
+
+    let (_, mut input) = bridge.open().unwrap();
+    input.configure(&Settings::default());
+    let job =
+        thread::spawn(move || input.move_piece(A, B, MoveMode::Drag, &AtomicBool::new(false)));
+    let plain = action(&bridge, epoch);
+    assert_eq!(plain["variation"], 0.0);
+    assert_eq!(plain["duration"], 200);
+    bridge.complete(epoch, plain["id"].as_u64().unwrap(), 0);
+    assert_eq!(job.join().unwrap(), Ok(()));
 }
 #[test]
 fn missing_callback_times_out_without_releasing_the_inflight_owner() {

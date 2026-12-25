@@ -15,6 +15,72 @@ pub fn rook_move(color: Color, side: CastleSide) -> &'static str {
     }
 }
 
+/// Accepts a placement or a full FEN, validates it, and returns six fields.
+pub fn normalize_manual_fen(value: &str) -> Result<String, String> {
+    let fields: Vec<&str> = value.split_whitespace().collect();
+    if fields.is_empty() {
+        return Err("Manual FEN is empty".into());
+    }
+    if fields.len() > 6 {
+        return Err("Manual FEN can have at most six fields".into());
+    }
+    let cells = fen_to_list(fields[0])?;
+    if cells.iter().filter(|&&piece| piece == 'K').count() != 1
+        || cells.iter().filter(|&&piece| piece == 'k').count() != 1
+    {
+        return Err("Manual FEN needs exactly one white king and one black king".into());
+    }
+    let active = fields.get(1).copied().unwrap_or("w");
+    if !matches!(active, "w" | "b") {
+        return Err("Manual FEN active color must be w or b".into());
+    }
+    let castling = fields.get(2).copied().unwrap_or("-");
+    let mut rights = String::new();
+    if castling != "-" {
+        let mut seen = 0u8;
+        for ch in castling.chars() {
+            let bit = match ch {
+                'K' => 1,
+                'Q' => 2,
+                'k' => 4,
+                'q' => 8,
+                _ => 0,
+            };
+            if bit == 0 || seen & bit != 0 {
+                return Err("Manual FEN castling field must contain K, Q, k, q or -".into());
+            }
+            seen |= bit;
+        }
+        for ch in ['K', 'Q', 'k', 'q'] {
+            if castling.contains(ch) {
+                rights.push(ch);
+            }
+        }
+    } else {
+        rights.push('-');
+    }
+    let en_passant = fields.get(3).copied().unwrap_or("-");
+    if en_passant != "-"
+        && !(en_passant.len() == 2
+            && (b'a'..=b'h').contains(&en_passant.as_bytes()[0])
+            && (b'1'..=b'8').contains(&en_passant.as_bytes()[1]))
+    {
+        return Err("Manual FEN en passant field must be a square or -".into());
+    }
+    let halfmove = fields.get(4).copied().unwrap_or("0");
+    let fullmove = fields.get(5).copied().unwrap_or("1");
+    if halfmove.is_empty() || !halfmove.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err("Manual FEN halfmove clock must be a non-negative number".into());
+    }
+    if fullmove.is_empty()
+        || !fullmove.bytes().all(|byte| byte.is_ascii_digit())
+        || fullmove.starts_with('0')
+    {
+        return Err("Manual FEN fullmove number must be a positive number".into());
+    }
+    Ok([fields[0], active, &rights, en_passant, halfmove, fullmove].join(" "))
+}
+
 pub fn flip_board(fen: &str) -> Result<String, String> {
     fen_to_list(fen)?;
     let mut fields: Vec<String> = fen.split_whitespace().map(str::to_owned).collect();

@@ -1,13 +1,13 @@
 use hxegine_core::{
     board::{BoardGeometry, Point},
-    config::MoveMode,
+    config::{MoveMode, Settings},
     detection::Detection,
     Color,
 };
 use hxegine_runtime::{
     desktop::{
         input::{mac_move, mac_tap, windows_move, windows_tap, InputError, PixelPoint, Pointer},
-        observe, Capture, CaptureBounds, CapturedFrame,
+        observe, observe_with_settings, Capture, CaptureBounds, CapturedFrame,
     },
     vision::{BoardReader, Predictor, RgbFrame},
 };
@@ -171,6 +171,52 @@ fn observation_uses_one_capture_and_keeps_model_and_desktop_spaces_separate() {
         &AtomicBool::new(true)
     )
     .is_err());
+    assert_eq!(source.calls, 2);
+}
+struct FailingModel;
+impl Predictor for FailingModel {
+    fn predict(&mut self, _: &RgbFrame) -> Result<Vec<Detection>, String> {
+        Err("model unavailable".into())
+    }
+}
+#[test]
+fn manual_calibration_and_corrected_fen_recover_from_model_failure() {
+    let mut source = Source { calls: 0 };
+    let mut reader = BoardReader::new(FailingModel);
+    let cancelled = AtomicBool::new(false);
+    let defaults = Settings::default();
+    assert!(observe_with_settings(
+        &mut source,
+        &mut reader,
+        Color::White,
+        &defaults,
+        &cancelled
+    )
+    .is_err());
+    assert_eq!(source.calls, 1);
+
+    let settings = Settings {
+        manual_board: Some([0.25, 0.25, 0.5, 0.5]),
+        manual_fen: Some("8/8/8/8/8/8/8/K6k b - - 0 1".into()),
+        ..Settings::default()
+    };
+    let observation = observe_with_settings(
+        &mut source,
+        &mut reader,
+        Color::Black,
+        &settings,
+        &cancelled,
+    )
+    .unwrap();
+    assert_eq!(observation.board.fen, "8/8/8/8/8/8/8/K6k b - - 0 1");
+    assert_eq!(observation.board.geometry.x, 200.);
+    assert_eq!(observation.board.geometry.y, 200.);
+    assert_eq!(observation.board.geometry.square_size, 50.);
+    assert_eq!(observation.source.width, 800);
+    assert_eq!(
+        observation.board.geometry.center(0, 0).unwrap(),
+        Point { x: 225., y: 225. }
+    );
     assert_eq!(source.calls, 2);
 }
 #[derive(Debug, Clone, PartialEq, Eq)]

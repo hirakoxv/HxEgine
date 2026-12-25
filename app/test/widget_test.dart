@@ -18,7 +18,10 @@ class ActionController extends PilotController {
   int logsOpened = 0;
   int captureRetries = 0;
   int humanSetups = 0;
+  bool androidMode = false;
   Map<String, dynamic>? playedWith;
+  @override
+  bool get isAndroid => androidMode || super.isAndroid;
   @override
   Future<Map<String, dynamic>> diagnostics() async => {
     'system': {
@@ -234,13 +237,9 @@ void main() {
       controller.configure({'color': 'w'});
       controller.setupAttempted = true;
       controller.presentCapabilities(busy: false, canAuto: true);
-      controller.error =
-          'Board detection failed: Move floating controls outside the chessboard';
+      controller.error = 'Board detection failed: Move floating controls outside the chessboard';
       await tester.pumpWidget(HxEgineApp(controller: controller));
-      expect(
-        find.text('Move floating controls off the board'),
-        findsOneWidget,
-      );
+      expect(find.text('Move floating controls off the board'), findsOneWidget);
       expect(
         find.textContaining('Drag the floating bubble or panel'),
         findsOneWidget,
@@ -427,6 +426,144 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.tap(find.widgetWithText(TextButton, 'Close').last);
       await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets(
+    'manual calibration applies a board, color and corrected FEN with validation',
+    (tester) async {
+      tester.view.physicalSize = const Size(380, 520);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final controller = ActionController()
+        ..initialize(initializeEngine: false);
+      addTearDown(() async {
+        await controller.close();
+        controller.dispose();
+      });
+      Future<void> reveal(Finder finder) async {
+        await tester.ensureVisible(finder);
+        await tester.pumpAndSettle();
+      }
+
+      String field(Key key) =>
+          tester.widget<TextField>(find.byKey(key)).controller!.text;
+
+      await tester.pumpWidget(HxEgineApp(controller: controller));
+      await tester.tap(find.byTooltip('Shortcuts'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Diagnostics / logs'));
+      await tester.pumpAndSettle();
+      await reveal(find.byKey(const Key('manual-calibration')));
+      await tester.tap(find.text('Manual calibration'));
+      await tester.pumpAndSettle();
+
+      // The detected board is offered as percentages of the captured frame.
+      expect(field(const Key('manual-board-x')), '5');
+      expect(field(const Key('manual-board-y')), '8.33');
+      expect(field(const Key('manual-board-w')), '50');
+      expect(field(const Key('manual-board-h')), '66.67');
+      expect(controller.state!['manual_board'], isNull);
+
+      await reveal(find.byKey(const Key('manual-board-x')));
+      await tester.enterText(find.byKey(const Key('manual-board-x')), '80');
+      await reveal(find.byKey(const Key('manual-board-w')));
+      await tester.enterText(find.byKey(const Key('manual-board-w')), '30');
+      await reveal(find.byKey(const Key('manual-board-apply')));
+      await tester.tap(find.byKey(const Key('manual-board-apply')));
+      await tester.pumpAndSettle();
+      expect(controller.state!['manual_board'], isNull);
+      expect(find.textContaining('fits inside the frame'), findsOneWidget);
+
+      await reveal(find.byKey(const Key('manual-board-x')));
+      await tester.enterText(find.byKey(const Key('manual-board-x')), '10');
+      await reveal(find.byKey(const Key('manual-board-y')));
+      await tester.enterText(find.byKey(const Key('manual-board-y')), '20');
+      await reveal(find.byKey(const Key('manual-board-w')));
+      await tester.enterText(find.byKey(const Key('manual-board-w')), '50');
+      await reveal(find.byKey(const Key('manual-board-h')));
+      await tester.enterText(find.byKey(const Key('manual-board-h')), '60');
+      await reveal(find.byKey(const Key('manual-board-apply')));
+      await tester.tap(find.byKey(const Key('manual-board-apply')));
+      await tester.pumpAndSettle();
+      expect(controller.state!['manual_board'], [0.1, 0.2, 0.5, 0.6]);
+      expect(
+        find.text('Board rectangle saved. It applies to the next capture.'),
+        findsOneWidget,
+      );
+
+      await reveal(find.byKey(const Key('manual-board-clear')));
+      await tester.tap(find.byKey(const Key('manual-board-clear')));
+      await tester.pumpAndSettle();
+      expect(controller.state!['manual_board'], isNull);
+      expect(find.text('Board rectangle cleared.'), findsOneWidget);
+
+      await reveal(find.byKey(const Key('manual-board-use-detected')));
+      await tester.tap(find.byKey(const Key('manual-board-use-detected')));
+      await tester.pumpAndSettle();
+      expect(field(const Key('manual-board-x')), '5');
+      expect(field(const Key('manual-board-w')), '50');
+      expect(find.textContaining('Copied the detected board'), findsOneWidget);
+      expect(controller.state!['manual_board'], isNull);
+
+      await reveal(find.byKey(const Key('manual-color')));
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('manual-color')),
+          matching: find.text('White'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(controller.state!['manual_color'], 'w');
+      expect(find.text('Color fallback set to White.'), findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('manual-color')),
+          matching: find.text('Auto'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(controller.state!['manual_color'], isNull);
+      expect(
+        find.text('Color fallback cleared; Automatic detection applies.'),
+        findsOneWidget,
+      );
+
+      await reveal(find.byKey(const Key('manual-fen-field')));
+      await tester.enterText(
+        find.byKey(const Key('manual-fen-field')),
+        '8/8/8/8/8/8/8/8 w - - 0 1',
+      );
+      await reveal(find.byKey(const Key('manual-fen-apply')));
+      await tester.tap(find.byKey(const Key('manual-fen-apply')));
+      await tester.pumpAndSettle();
+      expect(controller.state!['manual_fen'], isNull);
+      expect(find.textContaining('exactly one white king'), findsOneWidget);
+
+      await reveal(find.byKey(const Key('manual-fen-field')));
+      await tester.enterText(
+        find.byKey(const Key('manual-fen-field')),
+        '8/8/8/8/8/8/8/K6k',
+      );
+      await reveal(find.byKey(const Key('manual-fen-apply')));
+      await tester.tap(find.byKey(const Key('manual-fen-apply')));
+      await tester.pumpAndSettle();
+      expect(controller.state!['manual_fen'], '8/8/8/8/8/8/8/K6k w - - 0 1');
+      expect(
+        field(const Key('manual-fen-field')),
+        '8/8/8/8/8/8/8/K6k w - - 0 1',
+      );
+      expect(find.text('Corrected FEN saved as fallback.'), findsOneWidget);
+
+      await reveal(find.byKey(const Key('manual-fen-clear')));
+      await tester.tap(find.byKey(const Key('manual-fen-clear')));
+      await tester.pumpAndSettle();
+      expect(controller.state!['manual_fen'], isNull);
+      expect(field(const Key('manual-fen-field')), isEmpty);
+      expect(find.text('Corrected FEN cleared.'), findsOneWidget);
+
+      expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -717,6 +854,150 @@ void main() {
     expect(controller.state!['engine'], 'stockfish');
     expect(find.text('Stockfish Depth:'), findsOneWidget);
     expect(controller.humanSetups, 2);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('main screen uses the artwork background and translucent cards', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(380, 520);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = ActionController()..initialize(initializeEngine: false);
+    addTearDown(() async {
+      await controller.close();
+      controller.dispose();
+    });
+    controller.setupAttempted = true;
+    controller.presentCapabilities(busy: false);
+    await tester.pumpWidget(HxEgineApp(controller: controller));
+    final background = tester.widget<Image>(
+      find.byKey(const Key('app-background')),
+    );
+    expect((background.image as AssetImage).assetName, 'assets/background.jpg');
+    expect(background.fit, BoxFit.cover);
+    final theme = Theme.of(tester.element(find.byType(Scaffold)));
+    expect(theme.cardTheme.color?.a, lessThan(1));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+  testWidgets('arrow style and human-like settings persist through the panel', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = ActionController()..initialize(initializeEngine: false);
+    addTearDown(() async {
+      await controller.close();
+      controller.dispose();
+    });
+    controller.androidMode = true;
+    controller.presentCapabilities(busy: false);
+    Future<void> reveal(Finder finder) async {
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(HxEgineApp(controller: controller));
+    await reveal(find.byKey(const Key('arrow-style-tile')));
+    await tester.tap(find.text('Arrow style'));
+    await tester.pumpAndSettle();
+
+    await reveal(find.byKey(const Key('arrow-count')));
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const Key('arrow-count')),
+        matching: find.text('2'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(controller.state!['arrow_count'], 2);
+
+    await reveal(find.byKey(const Key('arrow-style-select')));
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const Key('arrow-style-select')),
+        matching: find.text('Dashed'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(controller.state!['arrow_style'], 'dashed');
+
+    await reveal(find.byKey(const Key('arrow-color-94c7a4')));
+    await tester.tap(find.byKey(const Key('arrow-color-94c7a4')));
+    await tester.pumpAndSettle();
+    expect(controller.state!['arrow_color'], '#94c7a4');
+
+    await reveal(find.byKey(const Key('arrow-color-custom')));
+    await tester.tap(find.byKey(const Key('arrow-color-custom')));
+    await tester.pumpAndSettle();
+    expect(find.text('Arrow color'), findsOneWidget);
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      '112233',
+    );
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.widgetWithText(FilledButton, 'Apply'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(controller.state!['arrow_color'], '#112233');
+
+    await reveal(find.byKey(const Key('arrow-thickness')));
+    tester.widget<Slider>(find.byKey(const Key('arrow-thickness'))).onChanged!(
+      1.5,
+    );
+    await tester.pumpAndSettle();
+    expect(controller.state!['arrow_thickness'], 1.5);
+
+    await reveal(find.byKey(const Key('arrow-opacity')));
+    tester.widget<Slider>(find.byKey(const Key('arrow-opacity'))).onChanged!(
+      0.6,
+    );
+    await tester.pumpAndSettle();
+    expect(controller.state!['arrow_opacity'], 0.6);
+    expect(find.text('2 arrows · Dashed · 60%'), findsOneWidget);
+
+    await reveal(find.byKey(const Key('human-like-tile')));
+    await tester.tap(find.text('Human-like play'));
+    await tester.pumpAndSettle();
+    await reveal(find.byKey(const Key('humanize-toggle')));
+    await tester.tap(find.byKey(const Key('humanize-toggle')));
+    await tester.pumpAndSettle();
+    expect(controller.state!['humanize'], true);
+
+    await reveal(find.byKey(const Key('human-delay-range')));
+    tester
+        .widget<RangeSlider>(find.byKey(const Key('human-delay-range')))
+        .onChanged!(const RangeValues(1.5, 4.0));
+    await tester.pumpAndSettle();
+    expect(controller.state!['human_delay_min'], 1.5);
+    expect(controller.state!['human_delay_max'], 4.0);
+
+    await reveal(find.byKey(const Key('human-pause')));
+    tester.widget<Slider>(find.byKey(const Key('human-pause'))).onChanged!(
+      0.35,
+    );
+    await tester.pumpAndSettle();
+    expect(controller.state!['human_pause_chance'], 0.35);
+
+    await reveal(find.byKey(const Key('human-variation')));
+    tester.widget<Slider>(find.byKey(const Key('human-variation'))).onChanged!(
+      0.75,
+    );
+    await tester.pumpAndSettle();
+    expect(controller.state!['human_variation'], 0.75);
+    expect(find.text('1.5–4.0 s · 35% pause · 75% variation'), findsOneWidget);
+
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });

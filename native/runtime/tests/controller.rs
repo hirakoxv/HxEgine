@@ -133,9 +133,11 @@ struct Input {
     stop: bool,
     waits: Vec<Duration>,
     stop_after_wait: Option<usize>,
+    limits: Vec<f64>,
 }
 impl Automation for Input {
-    fn humanize(&mut self, point: Point, _: f64, _: f64) -> Result<Point, String> {
+    fn humanize(&mut self, point: Point, _: f64, limit: f64) -> Result<Point, String> {
+        self.limits.push(limit);
         Ok(point)
     }
     fn move_piece(
@@ -900,6 +902,50 @@ fn normal_moves_in_both_orientations_commit_only_visual_confirmation() {
         }
     }
 }
+#[test]
+fn human_like_timing_adds_a_bounded_think_delay_and_scales_pointer_variation() {
+    for (humanize, expected_limit) in [(true, 4.0), (false, 16.0)] {
+        let start = rights(START, "KQkq");
+        let after = rights(E4, "KQkq");
+        let mut source = Source::new(&[&start, &start, &after]);
+        let mut input = Input::default();
+        let mut engine = HistoryEngine::new(&start, "e2e4", &after);
+        let settings = Settings {
+            humanize,
+            kingside: true,
+            queenside: true,
+            human_delay_min: 0.02,
+            human_delay_max: 0.03,
+            human_pause_chance: 0.0,
+            human_variation: 0.25,
+            ..Settings::default()
+        };
+        let result = controller::play(
+            &mut source,
+            &mut input,
+            &mut engine,
+            &settings,
+            Color::White,
+            &AtomicBool::new(false),
+            |_| {},
+        )
+        .unwrap();
+        assert_eq!(result.confirmed_fen.as_deref(), Some(after.as_str()));
+        assert_eq!(input.events.len(), 1);
+        assert_eq!(input.limits, vec![expected_limit, expected_limit]);
+        if humanize {
+            let delay = *input.waits.first().unwrap();
+            assert!(
+                delay >= Duration::from_millis(20) && delay <= Duration::from_millis(30),
+                "{delay:?}"
+            );
+            assert!(input.waits.contains(&Duration::from_millis(100)));
+        } else {
+            assert_eq!(input.waits.first(), Some(&Duration::from_millis(100)));
+        }
+    }
+}
+
 #[test]
 fn mating_move_is_verified_when_a_result_popup_hides_opponent_pieces() {
     let before = "4k3/2R3R1/7K/2p5/p7/6p1/6P1/8 w - - 1 28";

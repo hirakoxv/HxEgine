@@ -30,6 +30,72 @@ class HxEgineApp extends StatelessWidget {
   );
 }
 
+Color _hexColor(String value, {Color fallback = HxPalette.accent}) {
+  final hex = value.replaceFirst('#', '');
+  if (hex.length != 6) return fallback;
+  final parsed = int.tryParse(hex, radix: 16);
+  return parsed == null ? fallback : Color(0xFF000000 | parsed);
+}
+
+class _ArrowColorDialog extends StatefulWidget {
+  final String initial;
+  const _ArrowColorDialog({required this.initial});
+
+  @override
+  State<_ArrowColorDialog> createState() => _ArrowColorDialogState();
+}
+
+class _ArrowColorDialogState extends State<_ArrowColorDialog> {
+  late final TextEditingController _field;
+  String? _problem;
+
+  @override
+  void initState() {
+    super.initState();
+    _field = TextEditingController(text: widget.initial);
+  }
+
+  @override
+  void dispose() {
+    _field.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    var text = _field.text.trim();
+    if (!text.startsWith('#')) text = '#$text';
+    if (!RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(text)) {
+      setState(() => _problem = 'Use six hex digits, for example #c94a40');
+      return;
+    }
+    Navigator.of(context).pop(text.toLowerCase());
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Arrow color'),
+    content: TextField(
+      controller: _field,
+      autofocus: true,
+      maxLength: 7,
+      style: const TextStyle(color: HxPalette.text),
+      decoration: InputDecoration(
+        labelText: 'Hex color',
+        hintText: '#c94a40',
+        errorText: _problem,
+      ),
+      onSubmitted: (_) => _submit(),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(onPressed: _submit, child: const Text('Apply')),
+    ],
+  );
+}
+
 class PilotControls extends StatefulWidget {
   final PilotController? controller;
   const PilotControls({super.key, this.controller});
@@ -150,6 +216,39 @@ class _PilotControlsState extends State<PilotControls> {
   bool get kingside => controller.state!['kingside'] as bool;
   bool get queenside => controller.state!['queenside'] as bool;
   bool get showArrows => controller.state?['show_arrows'] != false;
+  String get arrowColor =>
+      controller.state?['arrow_color'] as String? ?? '#c94a40';
+  double get arrowThickness =>
+      ((controller.state?['arrow_thickness'] as num?)?.toDouble() ?? 1.0)
+          .clamp(0.6, 2.0)
+          .toDouble();
+  double get arrowOpacity =>
+      ((controller.state?['arrow_opacity'] as num?)?.toDouble() ?? 0.8)
+          .clamp(0.2, 1.0)
+          .toDouble();
+  String get arrowStyle =>
+      controller.state?['arrow_style'] as String? ?? 'solid';
+  int get arrowCount =>
+      ((controller.state?['arrow_count'] as num?)?.toInt() ?? 3)
+          .clamp(1, 3)
+          .toInt();
+  bool get humanize => controller.state?['humanize'] == true;
+  double get humanDelayMin =>
+      ((controller.state?['human_delay_min'] as num?)?.toDouble() ?? 0.8)
+          .clamp(0.0, 15.0)
+          .toDouble();
+  double get humanDelayMax =>
+      ((controller.state?['human_delay_max'] as num?)?.toDouble() ?? 3.0)
+          .clamp(0.0, 15.0)
+          .toDouble();
+  double get humanPauseChance =>
+      ((controller.state?['human_pause_chance'] as num?)?.toDouble() ?? 0.2)
+          .clamp(0.0, 1.0)
+          .toDouble();
+  double get humanVariation =>
+      ((controller.state?['human_variation'] as num?)?.toDouble() ?? 0.5)
+          .clamp(0.0, 1.0)
+          .toDouble();
   bool get canPlay =>
       color != null &&
       controller.state!['game_result'] == null &&
@@ -686,22 +785,27 @@ class _PilotControlsState extends State<PilotControls> {
     );
   }
 
-  Widget _checkbox(String label, bool value, ValueChanged<bool>? changed) =>
-      CheckboxListTile(
-        title: Text(
-          label,
-          style: const TextStyle(fontSize: 14, color: HxPalette.text),
-        ),
-        value: value,
-        onChanged: changed == null ? null : (value) => changed(value!),
-        controlAffinity: ListTileControlAffinity.leading,
-        contentPadding: EdgeInsets.zero,
-        dense: true,
-        visualDensity: controller.isAndroid
-            ? VisualDensity.standard
-            : const VisualDensity(horizontal: -4, vertical: -4),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
-      );
+  Widget _checkbox(
+    String label,
+    bool value,
+    ValueChanged<bool>? changed, {
+    Key? key,
+  }) => CheckboxListTile(
+    key: key,
+    title: Text(
+      label,
+      style: const TextStyle(fontSize: 14, color: HxPalette.text),
+    ),
+    value: value,
+    onChanged: changed == null ? null : (value) => changed(value!),
+    controlAffinity: ListTileControlAffinity.leading,
+    contentPadding: EdgeInsets.zero,
+    dense: true,
+    visualDensity: controller.isAndroid
+        ? VisualDensity.standard
+        : const VisualDensity(horizontal: -4, vertical: -4),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+  );
 
   bool get maia => controller.state!['engine'] == 'maia';
   int get rating => (controller.state!['rating'] as num?)?.toInt() ?? 1500;
@@ -1024,6 +1128,378 @@ class _PilotControlsState extends State<PilotControls> {
     );
   }
 
+  static const _arrowPresets = <(String, String)>[
+    ('#c94a40', 'Brick'),
+    ('#f0a39a', 'Rose'),
+    ('#e8b56c', 'Amber'),
+    ('#94c7a4', 'Sage'),
+    ('#7fb2e5', 'Sky'),
+    ('#d6b8e8', 'Lilac'),
+    ('#f6eae7', 'Chalk'),
+  ];
+
+  Future<void> _customArrowColor() async {
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (_) => _ArrowColorDialog(initial: arrowColor),
+    );
+    if (picked != null) controller.configure({'arrow_color': picked});
+  }
+
+  Widget _arrowStyleTile() => ExpansionTile(
+    key: const Key('arrow-style-tile'),
+    tilePadding: EdgeInsets.zero,
+    childrenPadding: const EdgeInsets.only(bottom: 8),
+    expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+    shape: const Border(),
+    collapsedShape: const Border(),
+    backgroundColor: Colors.transparent,
+    collapsedBackgroundColor: Colors.transparent,
+    dense: true,
+    title: const Text(
+      'Arrow style',
+      style: TextStyle(fontSize: 13, color: HxPalette.textSecondary),
+    ),
+    subtitle: Text(
+      '$arrowCount ${arrowCount == 1 ? 'arrow' : 'arrows'} · ${switch (arrowStyle) {
+        'dashed' => 'Dashed',
+        'outline' => 'Outline',
+        _ => 'Solid',
+      }} · ${(arrowOpacity * 100).round()}%',
+      style: const TextStyle(fontSize: 11.5, color: HxPalette.textMuted),
+    ),
+    children: [
+      const SizedBox(height: 2),
+      Row(
+        children: [
+          const Expanded(
+            child: Text(
+              'Candidates',
+              style: TextStyle(fontSize: 13, color: HxPalette.textSecondary),
+            ),
+          ),
+          SegmentedButton<int>(
+            key: const Key('arrow-count'),
+            showSelectedIcon: false,
+            style: SegmentedButton.styleFrom(
+              minimumSize: const Size(0, 36),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            ),
+            segments: const [
+              ButtonSegment(value: 1, label: Text('1'), tooltip: 'Best move'),
+              ButtonSegment(value: 2, label: Text('2'), tooltip: 'Top two'),
+              ButtonSegment(value: 3, label: Text('3'), tooltip: 'Top three'),
+            ],
+            selected: {arrowCount},
+            onSelectionChanged: (value) =>
+                controller.configure({'arrow_count': value.single}),
+          ),
+        ],
+      ),
+      const SizedBox(height: 8),
+      const Text(
+        'Line style',
+        style: TextStyle(fontSize: 13, color: HxPalette.textSecondary),
+      ),
+      const SizedBox(height: 4),
+      SegmentedButton<String>(
+        key: const Key('arrow-style-select'),
+        showSelectedIcon: false,
+        style: SegmentedButton.styleFrom(
+          minimumSize: const Size(0, 38),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        ),
+        segments: const [
+          ButtonSegment(
+            value: 'solid',
+            label: FittedBox(child: Text('Solid')),
+          ),
+          ButtonSegment(
+            value: 'dashed',
+            label: FittedBox(child: Text('Dashed')),
+          ),
+          ButtonSegment(
+            value: 'outline',
+            label: FittedBox(child: Text('Outline')),
+          ),
+        ],
+        selected: {
+          const {'solid', 'dashed', 'outline'}.contains(arrowStyle)
+              ? arrowStyle
+              : 'solid',
+        },
+        onSelectionChanged: (value) =>
+            controller.configure({'arrow_style': value.single}),
+      ),
+      const SizedBox(height: 8),
+      Row(
+        children: [
+          const Expanded(
+            child: Text(
+              'Thickness',
+              style: TextStyle(fontSize: 13, color: HxPalette.textSecondary),
+            ),
+          ),
+          Text(
+            '${arrowThickness.toStringAsFixed(1)}×',
+            style: const TextStyle(
+              fontSize: 12,
+              color: HxPalette.textSecondary,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
+      Slider(
+        key: const Key('arrow-thickness'),
+        min: 0.6,
+        max: 2.0,
+        divisions: 14,
+        value: arrowThickness,
+        label: '${arrowThickness.toStringAsFixed(1)}×',
+        semanticFormatterCallback: (value) =>
+            'Arrow thickness ${value.toStringAsFixed(1)}',
+        onChanged: (value) => controller.configure({
+          'arrow_thickness': (value * 10).round() / 10,
+        }),
+      ),
+      Row(
+        children: [
+          const Expanded(
+            child: Text(
+              'Opacity',
+              style: TextStyle(fontSize: 13, color: HxPalette.textSecondary),
+            ),
+          ),
+          Text(
+            '${(arrowOpacity * 100).round()}%',
+            style: const TextStyle(
+              fontSize: 12,
+              color: HxPalette.textSecondary,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
+      Slider(
+        key: const Key('arrow-opacity'),
+        min: 0.2,
+        max: 1.0,
+        divisions: 8,
+        value: arrowOpacity,
+        label: '${(arrowOpacity * 100).round()}%',
+        semanticFormatterCallback: (value) =>
+            'Arrow opacity ${(value * 100).round()} percent',
+        onChanged: (value) =>
+            controller.configure({'arrow_opacity': (value * 10).round() / 10}),
+      ),
+      const SizedBox(height: 4),
+      const Text(
+        'Color',
+        style: TextStyle(fontSize: 13, color: HxPalette.textSecondary),
+      ),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 10,
+        runSpacing: 10,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          for (final (hex, name) in _arrowPresets)
+            Tooltip(
+              message: name,
+              child: Semantics(
+                button: true,
+                selected: arrowColor.toLowerCase() == hex,
+                label: 'Arrow color $name',
+                child: InkWell(
+                  key: Key('arrow-color-${hex.substring(1)}'),
+                  customBorder: const CircleBorder(),
+                  onTap: () => controller.configure({'arrow_color': hex}),
+                  child: Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: _hexColor(hex),
+                      border: Border.all(
+                        color: arrowColor.toLowerCase() == hex
+                            ? HxPalette.text
+                            : HxPalette.borderStrong,
+                        width: arrowColor.toLowerCase() == hex ? 2.5 : 1,
+                      ),
+                    ),
+                    child: arrowColor.toLowerCase() == hex
+                        ? Icon(
+                            Icons.check,
+                            size: 18,
+                            color: _hexColor(hex).computeLuminance() > 0.5
+                                ? HxPalette.background
+                                : HxPalette.text,
+                          )
+                        : null,
+                  ),
+                ),
+              ),
+            ),
+          Tooltip(
+            message: 'Custom arrow color',
+            child: InkWell(
+              key: const Key('arrow-color-custom'),
+              customBorder: const CircleBorder(),
+              onTap: _customArrowColor,
+              child: Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: HxPalette.surfaceHigh,
+                  border: Border.all(color: HxPalette.borderStrong),
+                ),
+                child: const Icon(
+                  Icons.colorize_outlined,
+                  size: 17,
+                  color: HxPalette.textSecondary,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ],
+  );
+
+  Widget _humanLikeTile() => ExpansionTile(
+    key: const Key('human-like-tile'),
+    tilePadding: EdgeInsets.zero,
+    childrenPadding: const EdgeInsets.only(bottom: 8),
+    expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+    shape: const Border(),
+    collapsedShape: const Border(),
+    backgroundColor: Colors.transparent,
+    collapsedBackgroundColor: Colors.transparent,
+    dense: true,
+    title: const Text(
+      'Human-like play',
+      style: TextStyle(fontSize: 13, color: HxPalette.textSecondary),
+    ),
+    subtitle: Text(
+      humanize
+          ? '${humanDelayMin.toStringAsFixed(1)}–${humanDelayMax.toStringAsFixed(1)} s · ${(humanPauseChance * 100).round()}% pause · ${(humanVariation * 100).round()}% variation'
+          : 'Off',
+      style: const TextStyle(fontSize: 11.5, color: HxPalette.textMuted),
+    ),
+    children: [
+      Tooltip(
+        message: 'Add a randomized think delay, occasional pause and less robotic pointer/touch timing',
+        child: _checkbox(
+          'Human-like timing',
+          humanize,
+          (value) => controller.configure({'humanize': value}),
+          key: const Key('humanize-toggle'),
+        ),
+      ),
+      if (humanize) ...[
+        Row(
+          children: [
+            const Expanded(
+              child: Text(
+                'Think delay',
+                style: TextStyle(fontSize: 13, color: HxPalette.textSecondary),
+              ),
+            ),
+            Text(
+              '${humanDelayMin.toStringAsFixed(1)}–${humanDelayMax.toStringAsFixed(1)} s',
+              style: const TextStyle(
+                fontSize: 12,
+                color: HxPalette.textSecondary,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+        RangeSlider(
+          key: const Key('human-delay-range'),
+          min: 0,
+          max: 15,
+          divisions: 30,
+          values: RangeValues(humanDelayMin, humanDelayMax),
+          labels: RangeLabels(
+            '${humanDelayMin.toStringAsFixed(1)} s',
+            '${humanDelayMax.toStringAsFixed(1)} s',
+          ),
+          semanticFormatterCallback: (value) =>
+              'Think delay ${value.start.toStringAsFixed(1)} to ${value.end.toStringAsFixed(1)} seconds',
+          onChanged: (value) => controller.configure({
+            'human_delay_min': (value.start * 2).round() / 2,
+            'human_delay_max': (value.end * 2).round() / 2,
+          }),
+        ),
+        Row(
+          children: [
+            const Expanded(
+              child: Text(
+                'Occasional pause chance',
+                style: TextStyle(fontSize: 13, color: HxPalette.textSecondary),
+              ),
+            ),
+            Text(
+              '${(humanPauseChance * 100).round()}%',
+              style: const TextStyle(
+                fontSize: 12,
+                color: HxPalette.textSecondary,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+        Slider(
+          key: const Key('human-pause'),
+          min: 0,
+          max: 1,
+          divisions: 20,
+          value: humanPauseChance,
+          label: '${(humanPauseChance * 100).round()}%',
+          semanticFormatterCallback: (value) =>
+              'Pause chance ${(value * 100).round()} percent',
+          onChanged: (value) => controller.configure({
+            'human_pause_chance': (value * 20).round() / 20,
+          }),
+        ),
+        Row(
+          children: [
+            const Expanded(
+              child: Text(
+                'Pointer and touch variation',
+                style: TextStyle(fontSize: 13, color: HxPalette.textSecondary),
+              ),
+            ),
+            Text(
+              '${(humanVariation * 100).round()}%',
+              style: const TextStyle(
+                fontSize: 12,
+                color: HxPalette.textSecondary,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+        Slider(
+          key: const Key('human-variation'),
+          min: 0,
+          max: 1,
+          divisions: 20,
+          value: humanVariation,
+          label: '${(humanVariation * 100).round()}%',
+          semanticFormatterCallback: (value) =>
+              'Movement variation ${(value * 100).round()} percent',
+          onChanged: (value) => controller.configure({
+            'human_variation': (value * 20).round() / 20,
+          }),
+        ),
+      ],
+    ],
+  );
+
   Widget _controls() => Card(
     child: Padding(
       padding: const EdgeInsets.all(16),
@@ -1115,8 +1591,7 @@ class _PilotControlsState extends State<PilotControls> {
             if (controller.isAndroid) ...[
               const SizedBox(height: 14),
               Tooltip(
-                message:
-                    'Draw live Stockfish or Maia move arrows with percentages over the shared board',
+                message: 'Draw live Stockfish or Maia move arrows with percentages over the shared board',
                 child: _checkbox(
                   'Live move arrows',
                   showArrows,
@@ -1124,7 +1599,10 @@ class _PilotControlsState extends State<PilotControls> {
                       controller.command('set_arrows', {'enabled': value}),
                 ),
               ),
+              _arrowStyleTile(),
             ],
+            const SizedBox(height: 4),
+            _humanLikeTile(),
           ] else ...[
             Row(
               children: [
@@ -1285,49 +1763,81 @@ class _PilotControlsState extends State<PilotControls> {
                 },
           child: Focus(
             autofocus: true,
-            child: Scaffold(
-              backgroundColor: _compactSetup ? HxPalette.surface : null,
-              appBar: controller.isAndroid
-                  ? AppBar(
-                      automaticallyImplyLeading: false,
-                      title: _header(),
-                      titleSpacing: 15,
-                      toolbarHeight: 60,
-                      backgroundColor: Theme.of(context)
-                          .scaffoldBackgroundColor,
-                      scrolledUnderElevation: 0,
-                    )
-                  : null,
-              body: SafeArea(
-                child: ListView(
-                  padding: _compactSetup
-                      ? EdgeInsets.zero
-                      : const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 12,
-                        ),
-                  children: [
-                    if (!_compactSetup && !controller.isAndroid) ...[
-                      _header(),
-                      const SizedBox(height: 12),
-                    ],
-                    if (update case final info?
-                        when !updateDismissed && !_compactSetup) ...[
-                      _updateNotice(info),
-                      const SizedBox(height: 12),
-                    ],
-                    if (_showSetup) ...[_setup(), const SizedBox(height: 12)],
-                    if (!_showSetup ||
-                        controller.state!['engine_ready'] == true && !busy) ...[
-                      if (controller.isAndroid) ...[
-                        _phoneSetup(),
-                        const SizedBox(height: 12),
-                      ],
-                      _controls(),
-                    ],
-                  ],
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (!_compactSetup) ...[
+                  Image.asset(
+                    'assets/background.jpg',
+                    key: const Key('app-background'),
+                    fit: BoxFit.cover,
+                    alignment: Alignment.topCenter,
+                    gaplessPlayback: true,
+                    filterQuality: FilterQuality.medium,
+                    errorBuilder: (_, _, _) =>
+                        const ColoredBox(color: HxPalette.background),
+                  ),
+                  const ColoredBox(color: Color(0x99171011)),
+                ],
+                Theme(
+                  data: Theme.of(context).copyWith(
+                    cardTheme: Theme.of(context).cardTheme.copyWith(
+                      color: _compactSetup
+                          ? HxPalette.surface
+                          : HxPalette.surface.withValues(alpha: 0.86),
+                    ),
+                  ),
+                  child: Scaffold(
+                    backgroundColor: _compactSetup
+                        ? HxPalette.surface
+                        : Colors.transparent,
+                    appBar: controller.isAndroid
+                        ? AppBar(
+                            automaticallyImplyLeading: false,
+                            title: _header(),
+                            titleSpacing: 15,
+                            toolbarHeight: 60,
+                            backgroundColor: Colors.transparent,
+                            scrolledUnderElevation: 0,
+                          )
+                        : null,
+                    body: SafeArea(
+                      child: ListView(
+                        padding: _compactSetup
+                            ? EdgeInsets.zero
+                            : const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 12,
+                              ),
+                        children: [
+                          if (!_compactSetup && !controller.isAndroid) ...[
+                            _header(),
+                            const SizedBox(height: 12),
+                          ],
+                          if (update case final info?
+                              when !updateDismissed && !_compactSetup) ...[
+                            _updateNotice(info),
+                            const SizedBox(height: 12),
+                          ],
+                          if (_showSetup) ...[
+                            _setup(),
+                            const SizedBox(height: 12),
+                          ],
+                          if (!_showSetup ||
+                              controller.state!['engine_ready'] == true &&
+                                  !busy) ...[
+                            if (controller.isAndroid) ...[
+                              _phoneSetup(),
+                              const SizedBox(height: 12),
+                            ],
+                            _controls(),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
         );

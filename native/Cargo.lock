@@ -36,27 +36,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
-name = "hxegine-core"
-version = "3.4.2"
-
-[[package]]
-name = "hxegine-runtime"
-version = "3.4.2"
-dependencies = [
- "hxegine-core",
- "jni",
- "libc",
- "log",
- "ort",
- "ort-sys",
- "serde_json",
- "sha2",
- "time",
- "windows-sys 0.61.2",
- "x11rb",
-]
-
-[[package]]
 name = "combine"
 version = "4.6.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -129,6 +108,27 @@ checksum = "1bd49230192a3797a9a4d6abe9b3eed6f7fa4c8a8a4947977c6f80025f92cbd8"
 dependencies = [
  "rustix",
  "windows-link",
+]
+
+[[package]]
+name = "hxegine-core"
+version = "3.5.0"
+
+[[package]]
+name = "hxegine-runtime"
+version = "3.5.0"
+dependencies = [
+ "hxegine-core",
+ "jni",
+ "libc",
+ "log",
+ "ort",
+ "ort-sys",
+ "serde_json",
+ "sha2",
+ "time",
+ "windows-sys 0.61.2",
+ "x11rb",
 ]
 
 [[package]]

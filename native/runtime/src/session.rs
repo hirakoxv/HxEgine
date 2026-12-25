@@ -17,16 +17,18 @@ use crate::{
 use hxegine_core::board::fen_to_list;
 use hxegine_core::{
     board::BoardGeometry,
-    config::{MoveMode, Settings, MAX_DEPTH, MIN_DEPTH},
+    config::{
+        ArrowStyle, MoveMode, Settings, MAX_ARROW_COUNT, MAX_ARROW_OPACITY, MAX_ARROW_THICKNESS,
+        MAX_DEPTH, MAX_HUMAN_DELAY, MIN_ARROW_COUNT, MIN_ARROW_OPACITY, MIN_ARROW_THICKNESS,
+        MIN_DEPTH,
+    },
+    fen::normalize_manual_fen,
     notation::Move,
     state::GameState,
     Color,
 };
 #[cfg(target_os = "android")]
-use hxegine_core::{
-    detection::{bottom_color, get_fen_from_position},
-    fen::update_fen_castling_rights,
-};
+use hxegine_core::{detection::bottom_color, fen::update_fen_castling_rights};
 use serde_json::{json, Value};
 #[cfg(target_os = "android")]
 use std::time::Duration;
@@ -62,7 +64,7 @@ struct LiveHint {
 fn candidate_json(candidate: &Candidate) -> Value {
     json!({"move": candidate.mv, "score": score(candidate.score), "probability": candidate.probability})
 }
-fn live_json(live: &LiveHint) -> Value {
+fn live_json(live: &LiveHint, arrow_count: usize) -> Value {
     let candidates: Vec<Value> = live
         .candidates
         .iter()
@@ -72,7 +74,7 @@ fn live_json(live: &LiveHint) -> Value {
     let arrows: Vec<Value> = live
         .candidates
         .iter()
-        .take(MULTIPV)
+        .take(MULTIPV.min(arrow_count))
         .filter_map(|candidate| {
             let mv = Move::parse(&candidate.mv).ok()?;
             let (from, to) = mv.indices(live.orientation);
@@ -532,7 +534,20 @@ impl Session {
             "human":{"ready":s.human_ready,"missing":s.human_missing,"path":s.human_path.as_ref().map(|p|p.to_string_lossy()),
                 "url":crate::maia::MODEL_URL,"sha256":crate::maia::MODEL_SHA256,"size":crate::maia::MODEL_SIZE},
             "show_arrows":s.show_arrows,
-            "live":s.live.as_ref().map(live_json),
+            "manual_board":s.settings.manual_board,
+            "manual_color":s.settings.manual_color.map(Color::fen),
+            "manual_fen":s.settings.manual_fen,
+            "arrow_color":s.settings.arrow_color,
+            "arrow_thickness":s.settings.arrow_thickness,
+            "arrow_opacity":s.settings.arrow_opacity,
+            "arrow_style":s.settings.arrow_style.name(),
+            "arrow_count":s.settings.arrow_count,
+            "humanize":s.settings.humanize,
+            "human_delay_min":s.settings.human_delay_min,
+            "human_delay_max":s.settings.human_delay_max,
+            "human_pause_chance":s.settings.human_pause_chance,
+            "human_variation":s.settings.human_variation,
+            "live":s.live.as_ref().map(|live| live_json(live, s.settings.arrow_count as usize)),
             "analysis":s.analysis.as_ref().map(|a|json!({"best_move":a.best_move,"updated_fen":a.updated_fen,"depth":a.depth,"score":score(a.score),"stopped":a.stopped,"candidates":a.candidates.iter().take(MULTIPV).map(candidate_json).collect::<Vec<_>>()}))})
     }
     /// Maia's model takes roughly 100-200 MB; free it while Stockfish is selected. Switching
@@ -601,6 +616,124 @@ impl Session {
         }
         if let Some(value) = args.get("queenside") {
             settings.queenside = value.as_bool().ok_or("Expected queenside boolean")?;
+        }
+        if let Some(value) = args.get("manual_board") {
+            settings.manual_board = if value.is_null() {
+                None
+            } else {
+                let rect = value
+                    .as_array()
+                    .filter(|values| values.len() == 4)
+                    .ok_or("Manual board must be [x, y, width, height]")?;
+                let values: Vec<f64> = rect
+                    .iter()
+                    .map(|v| v.as_f64().filter(|n| n.is_finite()))
+                    .collect::<Option<Vec<_>>>()
+                    .ok_or("Manual board must be [x, y, width, height]")?;
+                let [x, y, width, height] = [values[0], values[1], values[2], values[3]];
+                if x < 0.0
+                    || y < 0.0
+                    || width <= 0.0
+                    || height <= 0.0
+                    || x + width > 1.0001
+                    || y + height > 1.0001
+                {
+                    return Err(
+                        "Manual board must be a positive rectangle inside the captured frame"
+                            .into(),
+                    );
+                }
+                Some([x, y, width, height])
+            };
+        }
+        if let Some(value) = args.get("manual_color") {
+            settings.manual_color = if value.is_null() {
+                None
+            } else {
+                match value.as_str() {
+                    Some("auto") => None,
+                    Some(text) => Some(Color::parse(text)?),
+                    None => return Err("Expected manual color w, b, auto or null".into()),
+                }
+            };
+        }
+        if let Some(value) = args.get("manual_fen") {
+            settings.manual_fen = if value.is_null() {
+                None
+            } else {
+                let text = value.as_str().ok_or("Expected manual FEN string")?;
+                if text.trim().is_empty() {
+                    None
+                } else {
+                    Some(normalize_manual_fen(text)?)
+                }
+            };
+        }
+        if let Some(value) = args.get("arrow_color") {
+            let text = value.as_str().ok_or("Expected arrow color hex")?.trim();
+            let hex = text.strip_prefix('#').unwrap_or(text);
+            if hex.len() != 6 || !hex.chars().all(|ch| ch.is_ascii_hexdigit()) {
+                return Err("Arrow color must be a six-digit hex color".into());
+            }
+            settings.arrow_color = format!("#{}", hex.to_ascii_lowercase());
+        }
+        if let Some(value) = args.get("arrow_thickness") {
+            settings.arrow_thickness = value
+                .as_f64()
+                .filter(|n| {
+                    n.is_finite() && (MIN_ARROW_THICKNESS..=MAX_ARROW_THICKNESS).contains(n)
+                })
+                .ok_or("Arrow thickness must be between 0.6 and 2")?;
+        }
+        if let Some(value) = args.get("arrow_opacity") {
+            settings.arrow_opacity = value
+                .as_f64()
+                .filter(|n| n.is_finite() && (MIN_ARROW_OPACITY..=MAX_ARROW_OPACITY).contains(n))
+                .ok_or("Arrow opacity must be between 0.2 and 1")?;
+        }
+        if let Some(value) = args.get("arrow_style") {
+            settings.arrow_style = ArrowStyle::parse(
+                value
+                    .as_str()
+                    .ok_or("Expected solid, dashed or outline arrow style")?,
+            )?;
+        }
+        if let Some(value) = args.get("arrow_count") {
+            settings.arrow_count = value
+                .as_u64()
+                .filter(|n| (u64::from(MIN_ARROW_COUNT)..=u64::from(MAX_ARROW_COUNT)).contains(n))
+                .ok_or("Arrow count must be between 1 and 3")?
+                as u32;
+        }
+        if let Some(value) = args.get("humanize") {
+            settings.humanize = value.as_bool().ok_or("Expected humanize boolean")?;
+        }
+        if let Some(value) = args.get("human_delay_min") {
+            settings.human_delay_min = value
+                .as_f64()
+                .filter(|n| n.is_finite() && (0.0..=MAX_HUMAN_DELAY).contains(n))
+                .ok_or("Human delay must be between 0 and 15 seconds")?;
+        }
+        if let Some(value) = args.get("human_delay_max") {
+            settings.human_delay_max = value
+                .as_f64()
+                .filter(|n| n.is_finite() && (0.0..=MAX_HUMAN_DELAY).contains(n))
+                .ok_or("Human delay must be between 0 and 15 seconds")?;
+        }
+        if settings.human_delay_min > settings.human_delay_max {
+            return Err("Minimum human delay cannot exceed maximum human delay".into());
+        }
+        if let Some(value) = args.get("human_pause_chance") {
+            settings.human_pause_chance = value
+                .as_f64()
+                .filter(|n| n.is_finite() && (0.0..=1.0).contains(n))
+                .ok_or("Human pause chance must be between 0 and 1")?;
+        }
+        if let Some(value) = args.get("human_variation") {
+            settings.human_variation = value
+                .as_f64()
+                .filter(|n| n.is_finite() && (0.0..=1.0).contains(n))
+                .ok_or("Human variation must be between 0 and 1")?;
         }
         #[cfg(target_os = "android")]
         let starts_over = args.get("color").is_some();
@@ -1098,26 +1231,25 @@ impl Session {
             return Ok(LiveOutcome::Skip);
         };
         let (mut capture, _input) = crate::desktop::open()?;
-        let raw = crate::desktop::capture_positions(&mut capture, reader, true, cancel)?;
+        let raw = crate::desktop::capture_positions(&mut capture, reader, true, &settings, cancel)?;
         // Release the predictor before engine analysis so Play/Auto only waits for inference,
         // not for the realtime search as well.
         drop(vision);
         if cancel.load(Ordering::Acquire) {
             return Ok(LiveOutcome::Skip);
         }
-        let orientation = if auto_color {
+        let boxes = crate::calibration::calibrated_boxes(&raw, &settings);
+        let orientation = match (auto_color, settings.manual_color, color) {
+            (true, Some(manual), _) => manual,
             // Auto follows the side at the bottom even when the existing game stored a color.
-            match bottom_color(&raw.boxes)? {
+            (true, None, _) => match bottom_color(&boxes)? {
                 Some(color) => color,
                 None => return Ok(LiveOutcome::Skip),
-            }
-        } else {
-            match color {
-                Some(color) => color,
-                None => return Ok(LiveOutcome::Skip),
-            }
+            },
+            (false, _, Some(color)) => color,
+            (false, _, None) => return Ok(LiveOutcome::Skip),
         };
-        let Some(board) = get_fen_from_position(orientation, &raw.boxes)? else {
+        let Some(board) = crate::calibration::read_board(orientation, &boxes, &settings)? else {
             return Ok(LiveOutcome::Skip);
         };
         capture.validate_board(board.geometry)?;
@@ -1469,9 +1601,11 @@ impl Session {
                     };
                     let mut vision = lock(&session.vision);
                     let (capture, mut input) = crate::desktop::open()?;
+                    input.configure(&settings);
                     let mut source = Perception {
                         capture,
                         reader: vision.as_mut().ok_or("Board detector is unavailable")?,
+                        settings: &settings,
                     };
                     // With Auto, every run looks again: a new game may have started
                     // without New game, with the player on the other side.
@@ -1589,8 +1723,15 @@ impl Session {
         source: &mut impl crate::controller::BoardSource,
         current: Option<Color>,
     ) -> Result<Option<Color>, String> {
+        let settings = lock(&self.state).settings.clone();
         let raw = source.raw(&self.cancelled)?;
-        let color = match (hxegine_core::detection::bottom_color(&raw.boxes)?, current) {
+        let boxes = crate::calibration::calibrated_boxes(&raw, &settings);
+        let detected = if settings.manual_color.is_some() {
+            None
+        } else {
+            hxegine_core::detection::bottom_color(&boxes)?
+        };
+        let color = match (settings.manual_color.or(detected), current) {
             (Some(found), _) => found,
             (None, Some(current)) => return Ok(Some(current)),
             (None, None) => {
@@ -2198,6 +2339,54 @@ mod tests {
         let snapshot = session.snapshot();
         assert_eq!(snapshot["show_arrows"], false);
         assert_eq!(snapshot["live"], Value::Null);
+    }
+    #[test]
+    fn live_arrow_count_limits_candidates_in_the_snapshot() {
+        let session = Arc::new(Session::default());
+        let candidates = vec![
+            Candidate {
+                mv: "e2e4".into(),
+                score: Some(Score::Centipawns(35)),
+                probability: 55,
+            },
+            Candidate {
+                mv: "d2d4".into(),
+                score: Some(Score::Centipawns(20)),
+                probability: 53,
+            },
+            Candidate {
+                mv: "g1f3".into(),
+                score: Some(Score::Centipawns(10)),
+                probability: 48,
+            },
+        ];
+        for (count, expected) in [(1, 1), (2, 2), (3, 3)] {
+            session.configure(&json!({"arrow_count": count})).unwrap();
+            {
+                let mut state = lock(&session.state);
+                state.game.color_indicator = Some(Color::White);
+                state.live = Some(LiveHint {
+                    fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1".into(),
+                    geometry: BoardGeometry::new(100., 50., 80.).unwrap(),
+                    source: CaptureBounds {
+                        x: 0,
+                        y: 0,
+                        width: 800,
+                        height: 800,
+                    },
+                    orientation: Color::White,
+                    depth: 10,
+                    score: None,
+                    candidates: candidates.clone(),
+                });
+            }
+            let snapshot = session.snapshot();
+            assert_eq!(snapshot["arrow_count"], count);
+            assert_eq!(snapshot["live"]["candidates"].as_array().unwrap().len(), 3);
+            let arrows = snapshot["live"]["arrows"].as_array().unwrap();
+            assert_eq!(arrows.len(), expected);
+            assert_eq!(arrows[0]["move"], "e2e4");
+        }
     }
     #[test]
     fn auto_analysis_publishes_live_arrows_on_the_players_turn_and_clears_them_after() {

@@ -8,6 +8,11 @@
   oxidized red accents.
 - **Signature**: the single red board-square glyph beside the HxEgine wordmark
   and on the status/setup highlights. Nothing else competes with state.
+- **Main screen artwork**: the supplied dark-rose character illustration sits
+  behind the dashboard (`app/assets/background.jpg`, `BoxFit.cover`) under a
+  flat `#171011` scrim at 60% opacity. Cards stay translucent dark surfaces so
+  the art remains visible without competing with controls; the compact setup
+  window and its cards stay solid.
 
 ## Palette
 
@@ -39,8 +44,9 @@ state; the red accent is never used for errors.
 - Controls use 10px radius, cards 14px, dialogs 16px, checkboxes 4px.
 - Desktop target is a compact 380x520 window; Android uses the same single
   column with a floating overlay for in-game controls.
-- No decorative gradients, glows, colored shadows or background blobs. Depth
-  comes from surface steps and 1px hairlines.
+- No decorative gradients or glows on controls, cards or overlays. The main
+  screen uses the supplied artwork behind its flat scrim; depth comes from
+  surface steps and 1px hairlines.
 - Motion is limited to control feedback, sliders and progress indicators.
 
 ## Typography
@@ -59,6 +65,13 @@ tracked eyebrow labels, no gradient text, no italic emphasis.
   emoji.
 - Setup/progress: hairline card with accent progress bar and one secondary
   cancel/retry action.
+- Arrow style and Human-like play: collapsed expansion tiles with a compact
+  summary line (candidate count, line style, opacity; or delay range, pause and
+  variation percentages) and in-place segmented controls, sliders and circular
+  color swatches. Custom color uses a validated hex dialog.
+- Manual calibration: an expansion tile inside Diagnostics for frame-percent
+  board bounds, fallback color and corrected FEN, with an inline error or
+  confirmation line and Clear actions for each stored fallback.
 - Update dialog and diagnostics: same surface, border and accent rules; the
   update dialog keeps its actions visible at large text sizes.
 

@@ -6,7 +6,7 @@ use crate::{
 };
 use hxegine_core::{
     board::{BoardGeometry, Point},
-    config::MoveMode,
+    config::{MoveMode, Settings},
 };
 use serde_json::{json, Value};
 use std::{
@@ -145,6 +145,7 @@ struct Action {
     start: Point,
     end: Point,
     milliseconds: u64,
+    variation: f64,
     sent: bool,
     abandoned: bool,
     outcome: Option<i32>,
@@ -419,6 +420,7 @@ impl Bridge {
                 bridge: self.clone(),
                 epoch: s.epoch,
                 revision,
+                variation: 0.0,
             },
         ))
     }
@@ -441,7 +443,7 @@ impl Bridge {
         }
         a.sent = true;
         Some(
-            json!({"epoch":epoch,"id":a.id,"x1":a.start.x,"y1":a.start.y,"x2":a.end.x,"y2":a.end.y,"duration":a.milliseconds}),
+            json!({"epoch":epoch,"id":a.id,"x1":a.start.x,"y1":a.start.y,"x2":a.end.x,"y2":a.end.y,"duration":a.milliseconds,"variation":a.variation}),
         )
     }
     pub fn gesture_current(&self, epoch: u64, id: u64) -> bool {
@@ -483,6 +485,7 @@ impl Bridge {
             }
         }
     }
+    #[allow(clippy::too_many_arguments)]
     fn stroke(
         &self,
         epoch: u64,
@@ -490,6 +493,7 @@ impl Bridge {
         start: Point,
         end: Point,
         milliseconds: u64,
+        variation: f64,
         cancelled: &AtomicBool,
     ) -> Result<(), InputError> {
         let fail = |e: String| InputError::NotDispatched(e);
@@ -531,6 +535,11 @@ impl Bridge {
             start,
             end,
             milliseconds,
+            variation: if variation.is_finite() {
+                variation.clamp(0., 1.)
+            } else {
+                0.
+            },
             sent: false,
             abandoned: false,
             outcome: None,
@@ -671,8 +680,24 @@ pub struct AndroidInput {
     bridge: Arc<Bridge>,
     epoch: u64,
     revision: Arc<AtomicU64>,
+    variation: f64,
+}
+fn varied_duration(base: u64, variation: f64) -> u64 {
+    if variation <= 0.0 {
+        return base;
+    }
+    let factor =
+        1.0 + (crate::desktop::input::random_unit() * 2.0 - 1.0) * 0.6 * variation.clamp(0., 1.);
+    ((base as f64 * factor).round() as u64).max(10)
 }
 impl Automation for AndroidInput {
+    fn configure(&mut self, settings: &Settings) {
+        self.variation = if settings.humanize {
+            settings.human_variation.clamp(0., 1.)
+        } else {
+            0.
+        };
+    }
     fn move_piece(
         &mut self,
         start: Point,
@@ -696,7 +721,8 @@ impl Automation for AndroidInput {
                 self.revision.load(Ordering::Acquire),
                 start,
                 end,
-                200,
+                varied_duration(200, self.variation),
+                self.variation,
                 cancelled,
             )
         } else {
@@ -706,7 +732,13 @@ impl Automation for AndroidInput {
                 InputError::Uncertain(_) => error,
                 _ => InputError::Uncertain(error.to_string()),
             };
-            self.wait(Duration::from_millis(40), cancelled)
+            let gap = 40
+                + if self.variation > 0.0 {
+                    (crate::desktop::input::random_unit() * 60.0 * self.variation).round() as u64
+                } else {
+                    0
+                };
+            self.wait(Duration::from_millis(gap), cancelled)
                 .map_err(after_dispatch)?;
             self.tap(end, cancelled).map_err(after_dispatch)
         }
@@ -717,7 +749,8 @@ impl Automation for AndroidInput {
             self.revision.load(Ordering::Acquire),
             point,
             point,
-            50,
+            varied_duration(50, self.variation),
+            self.variation,
             cancelled,
         )
     }

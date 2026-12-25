@@ -18,7 +18,7 @@ Hash is megabytes, not total application memory. Choose threads for the device's
 
 ## Maia and these settings
 
-For play that feels human, choose **Maia** in the app rather than lowering Stockfish's `Skill Level` or `UCI_Elo`: Maia predicts the moves real players at a chosen rating make. These settings still apply in Maia mode, because Stockfish supplies the legal moves and the quick blunder check (depth 12 on desktop, 10 on Android).
+For play that feels human, choose **Maia** in the app rather than lowering Stockfish's `Skill Level` or `UCI_Elo`: Maia predicts the moves real players at a chosen rating make. These settings still apply in Maia mode, because Stockfish supplies the legal moves and the quick blunder check (depth 12 on desktop, 10 on Android). The app's **Human-like play** toggle is separate from Maia: it adds randomized think delay, occasional pauses and varied pointer/touch trajectories on top of either engine, without changing which legal move is chosen.
 
 ## Optional settings
 

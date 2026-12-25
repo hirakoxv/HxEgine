@@ -48,6 +48,31 @@ fn fen_castling_and_state() {
 }
 
 #[test]
+fn manual_fen_normalization_validates_fields() {
+    assert_eq!(
+        normalize_manual_fen("8/8/8/8/8/8/8/K6k").unwrap(),
+        "8/8/8/8/8/8/8/K6k w - - 0 1"
+    );
+    assert_eq!(
+        normalize_manual_fen("  rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq e3 12 34 ")
+            .unwrap(),
+        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq e3 12 34"
+    );
+    for invalid in [
+        "",
+        "8/8/8/8/8/8/8/8 w - - 0 1",
+        "8/8/8/8/8/8/8/K6k x - - 0 1",
+        "8/8/8/8/8/8/8/K6k w XK - 0 1",
+        "8/8/8/8/8/8/8/K6k w - z9 0 1",
+        "8/8/8/8/8/8/8/K6k w - - x 1",
+        "8/8/8/8/8/8/8/K6k w - - 0 0",
+        "8/8/8/8/8/8/8/K6k w - - 0 1 2",
+    ] {
+        assert!(normalize_manual_fen(invalid).is_err(), "{invalid}");
+    }
+}
+
+#[test]
 fn move_verification_special_moves_and_failure() {
     let after = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1";
     assert!(did_my_piece_move(White, START, after, "e2e4").unwrap());

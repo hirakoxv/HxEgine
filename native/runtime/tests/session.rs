@@ -81,6 +81,106 @@ fn depth_limits_match_the_platform_and_reject_invalid_changes() {
 }
 
 #[test]
+fn calibration_arrow_and_human_settings_are_validated_transactionally() {
+    let opened = request(json!({"command":"open"})).unwrap();
+    let id = opened["session"].as_u64().unwrap();
+    let state = &opened["state"];
+    assert_eq!(state["manual_board"], Value::Null);
+    assert_eq!(state["manual_color"], Value::Null);
+    assert_eq!(state["manual_fen"], Value::Null);
+    assert_eq!(state["arrow_color"], "#c94a40");
+    assert_eq!(state["arrow_thickness"], 1.0);
+    assert_eq!(state["arrow_opacity"], 0.8);
+    assert_eq!(state["arrow_style"], "solid");
+    assert_eq!(state["arrow_count"], 3);
+    assert_eq!(state["humanize"], false);
+    assert_eq!(state["human_delay_min"], 0.8);
+    assert_eq!(state["human_delay_max"], 3.0);
+    assert_eq!(state["human_pause_chance"], 0.2);
+    assert_eq!(state["human_variation"], 0.5);
+
+    let configured = request(json!({
+        "command": "configure",
+        "session": id,
+        "manual_board": [0.1, 0.2, 0.5, 0.6],
+        "manual_color": "w",
+        "manual_fen": "8/8/8/8/8/8/8/K6k",
+        "arrow_color": "#ABCDEF",
+        "arrow_thickness": 1.4,
+        "arrow_opacity": 0.6,
+        "arrow_style": "dashed",
+        "arrow_count": 2,
+        "humanize": true,
+        "human_delay_min": 1.0,
+        "human_delay_max": 4.0,
+        "human_pause_chance": 0.35,
+        "human_variation": 0.75
+    }))
+    .unwrap();
+    let state = &configured["state"];
+    assert_eq!(state["manual_board"], json!([0.1, 0.2, 0.5, 0.6]));
+    assert_eq!(state["manual_color"], "w");
+    assert_eq!(state["manual_fen"], "8/8/8/8/8/8/8/K6k w - - 0 1");
+    assert_eq!(state["arrow_color"], "#abcdef");
+    assert_eq!(state["arrow_thickness"], 1.4);
+    assert_eq!(state["arrow_opacity"], 0.6);
+    assert_eq!(state["arrow_style"], "dashed");
+    assert_eq!(state["arrow_count"], 2);
+    assert_eq!(state["humanize"], true);
+    assert_eq!(state["human_delay_min"], 1.0);
+    assert_eq!(state["human_delay_max"], 4.0);
+    assert_eq!(state["human_pause_chance"], 0.35);
+    assert_eq!(state["human_variation"], 0.75);
+
+    for invalid in [
+        json!({"manual_board": [0.5, 0.2, 0.6, 0.6]}),
+        json!({"manual_board": [0.1, 0.2, 0.0, 0.6]}),
+        json!({"manual_board": [0.1, 0.2, 0.5]}),
+        json!({"manual_board": [0.1, -0.2, 0.5, 0.6]}),
+        json!({"manual_color": "x"}),
+        json!({"manual_color": 1}),
+        json!({"manual_fen": "8/8/8/8/8/8/8/8 w - - 0 1"}),
+        json!({"manual_fen": 42}),
+        json!({"arrow_color": "#12345"}),
+        json!({"arrow_color": "red"}),
+        json!({"arrow_thickness": 2.5}),
+        json!({"arrow_opacity": 0.1}),
+        json!({"arrow_style": "dotted"}),
+        json!({"arrow_count": 4}),
+        json!({"humanize": "yes"}),
+        json!({"human_delay_min": 5.0}),
+        json!({"human_delay_max": 20.0}),
+        json!({"human_pause_chance": 1.5}),
+        json!({"human_variation": -0.1}),
+        // A single request is all-or-nothing: valid fields do not stick when another fails.
+        json!({"arrow_count": 1, "human_variation": 2.0}),
+    ] {
+        let mut args = invalid;
+        args["command"] = json!("configure");
+        args["session"] = json!(id);
+        assert!(request(args.clone()).is_err(), "{args}");
+        let current = request(json!({"command":"status","session":id})).unwrap()["state"].clone();
+        assert_eq!(current["arrow_count"], 2);
+        assert_eq!(current["arrow_color"], "#abcdef");
+        assert_eq!(current["human_variation"], 0.75);
+        assert_eq!(current["manual_fen"], "8/8/8/8/8/8/8/K6k w - - 0 1");
+    }
+
+    let cleared = request(json!({
+        "command": "configure",
+        "session": id,
+        "manual_board": null,
+        "manual_color": "auto",
+        "manual_fen": ""
+    }))
+    .unwrap();
+    assert_eq!(cleared["state"]["manual_board"], Value::Null);
+    assert_eq!(cleared["state"]["manual_color"], Value::Null);
+    assert_eq!(cleared["state"]["manual_fen"], Value::Null);
+    request(json!({"command":"close","session":id})).unwrap();
+}
+
+#[test]
 #[cfg(windows)]
 #[ignore = "Requires HXEGINE_MODEL, HXEGINE_ORT and HXEGINE_STOCKFISH; probes native capture without sending input"]
 fn initialized_capture_gates_play_and_failed_reload_preserves_engine() {

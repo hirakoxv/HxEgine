@@ -36,7 +36,8 @@ pub mod x11_pixels;
 use crate::vision::{BoardReader, Predictor, RgbFrame};
 use hxegine_core::{
     board::{BoardGeometry, Point},
-    detection::{get_fen_from_position, DetectedBoard, Detection},
+    config::Settings,
+    detection::{DetectedBoard, Detection},
     Color,
 };
 use std::{
@@ -111,6 +112,7 @@ pub fn capture_positions(
     capture: &mut impl Capture,
     reader: &mut BoardReader<impl Predictor>,
     refined: bool,
+    settings: &Settings,
     cancelled: &AtomicBool,
 ) -> Result<RawObservation, String> {
     if cancelled.load(Ordering::Acquire) {
@@ -124,7 +126,12 @@ pub fn capture_positions(
         Ok(boxes) => boxes.unwrap_or_default(),
         Err(error) => {
             crate::telemetry::record_capture(&frame.image, frame.bounds, &[], Some(&error));
-            return Err(error);
+            // A corrected FEN can still stand in when the model or its inference fails,
+            // provided a board rectangle is available from detection or manual calibration.
+            if settings.manual_fen.is_none() {
+                return Err(error);
+            }
+            Vec::new()
         }
     };
     crate::telemetry::record_capture(&frame.image, frame.bounds, &boxes, None);
@@ -135,16 +142,26 @@ pub fn capture_positions(
         inference_count: reader.inference_count,
     })
 }
-pub fn observe(
+/// Applies the manual board rectangle and the corrected FEN fallback to one capture.
+pub fn board_from_raw(
+    color: Color,
+    raw: &RawObservation,
+    settings: &Settings,
+) -> Result<Option<DetectedBoard>, String> {
+    let boxes = crate::calibration::calibrated_boxes(raw, settings);
+    crate::calibration::read_board(color, &boxes, settings)
+}
+pub fn observe_with_settings(
     capture: &mut impl Capture,
     reader: &mut BoardReader<impl Predictor>,
     color: Color,
+    settings: &Settings,
     cancelled: &AtomicBool,
 ) -> Result<Observation, String> {
-    let raw = capture_positions(capture, reader, true, cancelled)?;
+    let raw = capture_positions(capture, reader, true, settings, cancelled)?;
     let missing =
         "Chessboard detection failed after refined search; check board size and visibility";
-    let board = match get_fen_from_position(color, &raw.boxes) {
+    let board = match board_from_raw(color, &raw, settings) {
         Ok(Some(board)) => board,
         Ok(None) => {
             crate::telemetry::record_detection(None, None, Some(missing));
@@ -168,4 +185,12 @@ pub fn observe(
         captured_at: raw.captured_at,
         inference_count: raw.inference_count,
     })
+}
+pub fn observe(
+    capture: &mut impl Capture,
+    reader: &mut BoardReader<impl Predictor>,
+    color: Color,
+    cancelled: &AtomicBool,
+) -> Result<Observation, String> {
+    observe_with_settings(capture, reader, color, &Settings::default(), cancelled)
 }

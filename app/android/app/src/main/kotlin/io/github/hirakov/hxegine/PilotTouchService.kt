@@ -65,9 +65,28 @@ class PilotTouchService : AccessibilityService() {
             val y1 = action.getDouble("y1").toFloat()
             val x2 = action.getDouble("x2").toFloat()
             val y2 = action.getDouble("y2").toFloat()
+            val variation = action.optDouble("variation", 0.0).toFloat().coerceIn(0f, 1f)
             val path = Path().apply {
                 moveTo(x1, y1)
-                if (x1 != x2 || y1 != y2) lineTo(x2, y2)
+                if (x1 != x2 || y1 != y2) {
+                    var curved = false
+                    if (variation > 0f) {
+                        val dx = x2 - x1
+                        val dy = y2 - y1
+                        val distance = kotlin.math.hypot(dx, dy)
+                        if (distance > 0f) {
+                            val bend = (Math.random().toFloat() * 2f - 1f) *
+                                distance * 0.03f * variation
+                            val along = 0.5f +
+                                (Math.random().toFloat() - 0.5f) * 0.16f * variation
+                            val cx = x1 + dx * along - dy / distance * bend
+                            val cy = y1 + dy * along + dx / distance * bend
+                            quadTo(cx, cy, x2, y2)
+                            curved = true
+                        }
+                    }
+                    if (!curved) lineTo(x2, y2)
+                }
             }
             val gesture = GestureDescription.Builder().addStroke(
                 GestureDescription.StrokeDescription(path, 0, action.getLong("duration"))

@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
@@ -21,9 +22,53 @@ import java.nio.ByteOrder
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /** One screen-space arrow candidate from the live Rust analysis. */
 data class MoveArrow(val x1: Float, val y1: Float, val x2: Float, val y2: Float, val probability: Int)
+
+/** User-selected arrow appearance from the session snapshot. */
+private data class ArrowLook(
+    val color: Int = Color.rgb(201, 74, 64),
+    val thickness: Float = 1f,
+    val opacity: Float = 0.8f,
+    val style: String = "solid",
+    val count: Int = 3,
+)
+
+private fun parseLook(snapshot: JSONObject): ArrowLook {
+    val text = snapshot.optString("arrow_color", "#c94a40").trim()
+    val color = try {
+        Color.parseColor(if (text.startsWith("#")) text else "#$text")
+    } catch (_: Exception) {
+        Color.rgb(201, 74, 64)
+    }
+    val thickness = arrowThickness(snapshot.optDouble("arrow_thickness", 1.0))
+    val opacity = arrowOpacity(snapshot.optDouble("arrow_opacity", 0.8))
+    val style = arrowStyleOrSolid(snapshot.optString("arrow_style", "solid"))
+    val count = arrowLimit(snapshot.optInt("arrow_count", 3))
+    return ArrowLook(color, thickness, opacity, style, count)
+}
+
+internal fun arrowLimit(count: Int): Int = count.coerceIn(1, 3)
+
+internal fun arrowThickness(value: Double): Float =
+    if (value.isFinite()) value.toFloat().coerceIn(0.6f, 2f) else 1f
+
+internal fun arrowOpacity(value: Double): Float =
+    if (value.isFinite()) value.toFloat().coerceIn(0.2f, 1f) else 0.8f
+
+internal fun arrowStyleOrSolid(value: String?): String =
+    if (value == "dashed" || value == "outline") value else "solid"
+
+internal fun arrowLayerAlpha(opacity: Float): Int =
+    (opacity.coerceIn(0.2f, 1f) * 255f).roundToInt().coerceIn(16, 250)
+
+internal fun blendedArrowAlpha(pixelAlpha: Int, layerAlpha: Int): Int {
+    if (pixelAlpha <= 0 || layerAlpha <= 0) return 0
+    val layer = layerAlpha.coerceIn(1, 250)
+    return ((pixelAlpha.coerceIn(0, 255) * layer + 127) / 255).coerceIn(1, layer)
+}
 
 private const val ARROW_LAYER_ALPHA = 204
 private const val MAX_BITMAP_SIDE = 4096
@@ -39,7 +84,12 @@ private const val MAX_LAYER_PIXELS = 2_000_000
  * without hiding, flickering or corrupting the board.
  */
 class ArrowOverlay(private val service: AccessibilityService) {
-    private data class LayerKey(val epoch: Long, val board: Rect, val arrows: List<MoveArrow>)
+    private data class LayerKey(
+        val epoch: Long,
+        val board: Rect,
+        val arrows: List<MoveArrow>,
+        val look: ArrowLook,
+    )
 
     private val windows = service.getSystemService(WindowManager::class.java)
     private val view = ArrowView(service)
@@ -65,7 +115,8 @@ class ArrowOverlay(private val service: AccessibilityService) {
             hide()
             return
         }
-        val arrows = parseArrows(snapshot)
+        val look = parseLook(snapshot)
+        val arrows = parseArrows(snapshot, look.count)
         if (arrows.isEmpty()) {
             hide()
             return
@@ -76,14 +127,15 @@ class ArrowOverlay(private val service: AccessibilityService) {
             hide()
             return
         }
-        val key = LayerKey(epoch, board, arrows)
+        val key = LayerKey(epoch, board, arrows, look)
         if (key == lastKey && showing) return
-        val bitmap = render(board, arrows) ?: run {
+        val layerAlpha = arrowLayerAlpha(look.opacity)
+        val bitmap = render(board, arrows, look) ?: run {
             hide()
             return
         }
         // Publish before showing so any captured frame containing these arrows is unblended.
-        if (!publish(epoch, board, bitmap)) {
+        if (!publish(epoch, board, bitmap, layerAlpha)) {
             if (!bitmap.isRecycled) bitmap.recycle()
             hide()
             return
@@ -92,7 +144,7 @@ class ArrowOverlay(private val service: AccessibilityService) {
         params.y = board.top
         params.width = bitmap.width
         params.height = bitmap.height
-        view.setLayer(bitmap)
+        view.setLayer(bitmap, layerAlpha)
         try {
             if (attached) {
                 windows.updateViewLayout(view, params)
@@ -118,10 +170,11 @@ class ArrowOverlay(private val service: AccessibilityService) {
         } catch (_: Exception) { null }
     }
 
-    private fun parseArrows(snapshot: JSONObject): List<MoveArrow> {
+    private fun parseArrows(snapshot: JSONObject, count: Int): List<MoveArrow> {
         val live = snapshot.optJSONObject("live") ?: return emptyList()
         val values = live.optJSONArray("arrows") ?: return emptyList()
-        val result = ArrayList<MoveArrow>(values.length().coerceAtMost(3))
+        val limit = arrowLimit(count)
+        val result = ArrayList<MoveArrow>(values.length().coerceAtMost(limit))
         for (i in 0 until values.length()) {
             val value = values.optJSONObject(i) ?: continue
             val x1 = value.optDouble("x1", Double.NaN)
@@ -131,7 +184,7 @@ class ArrowOverlay(private val service: AccessibilityService) {
             if (!x1.isFinite() || !y1.isFinite() || !x2.isFinite() || !y2.isFinite()) continue
             val probability = value.optInt("probability", 0).coerceIn(0, 100)
             result.add(MoveArrow(x1.toFloat(), y1.toFloat(), x2.toFloat(), y2.toFloat(), probability))
-            if (result.size == 3) break
+            if (result.size == limit) break
         }
         return result
     }
@@ -140,7 +193,7 @@ class ArrowOverlay(private val service: AccessibilityService) {
         width > 0 && height > 0 && width <= MAX_BITMAP_SIDE && height <= MAX_BITMAP_SIDE &&
             width.toLong() * height.toLong() <= MAX_BITMAP_PIXELS
 
-    private fun render(board: Rect, arrows: List<MoveArrow>): Bitmap? {
+    private fun render(board: Rect, arrows: List<MoveArrow>, look: ArrowLook): Bitmap? {
         val width = board.width()
         val height = board.height()
         if (!layerArea(width, height)) return null
@@ -153,7 +206,7 @@ class ArrowOverlay(private val service: AccessibilityService) {
         }
         return try {
             drawArrows(Canvas(bitmap), width, height, board.left, board.top, arrows,
-                service.resources.displayMetrics.density)
+                look, service.resources.displayMetrics.density)
             bitmap
         } catch (_: Exception) {
             bitmap.recycle()
@@ -165,7 +218,7 @@ class ArrowOverlay(private val service: AccessibilityService) {
     }
 
     /** Sends only drawn pixels (local index + effective ARGB) to the native bridge. */
-    private fun publish(epoch: Long, board: Rect, bitmap: Bitmap): Boolean {
+    private fun publish(epoch: Long, board: Rect, bitmap: Bitmap, layerAlpha: Int): Boolean {
         val width = bitmap.width
         val height = bitmap.height
         if (!layerArea(width, height)) return false
@@ -186,8 +239,8 @@ class ArrowOverlay(private val service: AccessibilityService) {
         for ((index, pixel) in pixels.withIndex()) {
             val pixelAlpha = pixel ushr 24
             if (pixelAlpha == 0) continue
-            // The view draws the bitmap with ARROW_LAYER_ALPHA so removal stays stable (< 255).
-            val alpha = ((pixelAlpha * ARROW_LAYER_ALPHA + 127) / 255).coerceIn(1, ARROW_LAYER_ALPHA)
+            // The view draws the bitmap with the chosen layer alpha so removal stays stable (< 255).
+            val alpha = blendedArrowAlpha(pixelAlpha, layerAlpha)
             buffer.putInt(index)
             buffer.putInt((alpha shl 24) or (pixel and 0x00FFFFFF))
         }
@@ -238,10 +291,11 @@ private fun drawArrows(
     boardLeft: Int,
     boardTop: Int,
     arrows: List<MoveArrow>,
+    look: ArrowLook,
     density: Float,
 ) {
     if (width <= 0 || height <= 0 || arrows.isEmpty()) return
-    val stroke = max(4f * density, min(width, height) * 0.017f)
+    val stroke = max(4f * density, min(width, height) * 0.017f) * look.thickness
     val headLength = stroke * 3.1f
     val headHalf = stroke * 2.15f
     val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -265,11 +319,6 @@ private fun drawArrows(
         strokeWidth = max(1f, density)
         color = Color.rgb(74, 45, 47)
     }
-    val colors = intArrayOf(
-        Color.rgb(201, 74, 64),
-        Color.rgb(232, 181, 108),
-        Color.rgb(240, 163, 154)
-    )
     val fontSize = textPaint.textSize
     val padH = fontSize * 0.42f
     val padV = fontSize * 0.22f
@@ -288,7 +337,7 @@ private fun drawArrows(
         if (length < 1f) continue
         val ux = dx / length
         val uy = dy / length
-        val color = colors[index.coerceIn(colors.indices)]
+        val color = look.color
         val start = min(length * 0.16f, stroke * 2.2f)
         val end = max(start + 1f, length - headLength * 0.82f)
         val ax = x1 + ux * start
@@ -297,7 +346,15 @@ private fun drawArrows(
         val by = y1 + uy * end
         linePaint.color = color
         linePaint.strokeWidth = stroke * (if (index == 0) 1.15f else 1f)
+        linePaint.pathEffect = if (look.style == "dashed") {
+            DashPathEffect(floatArrayOf(stroke * 2.4f, stroke * 1.6f), 0f)
+        } else {
+            null
+        }
         headPaint.color = color
+        headPaint.style = if (look.style == "outline") Paint.Style.STROKE else Paint.Style.FILL
+        headPaint.strokeWidth = if (look.style == "outline") max(1.5f * density, stroke * 0.55f) else 0f
+        headPaint.strokeJoin = Paint.Join.ROUND
         canvas.drawLine(ax, ay, bx, by, linePaint)
         val tipX = x1 + ux * (length - stroke * 0.35f)
         val tipY = y1 + uy * (length - stroke * 0.35f)
@@ -340,9 +397,10 @@ private class ArrowView(context: Context) : View(context) {
         alpha = ARROW_LAYER_ALPHA
     }
 
-    fun setLayer(bitmap: Bitmap?) {
+    fun setLayer(bitmap: Bitmap?, layerAlpha: Int = ARROW_LAYER_ALPHA) {
         val previous = layer
         layer = bitmap
+        paint.alpha = layerAlpha.coerceIn(1, 255)
         if (previous != null && previous !== bitmap && !previous.isRecycled) previous.recycle()
         invalidate()
     }

@@ -7,7 +7,6 @@ use crate::{
 use hxegine_core::{
     board::{fen_to_list, BoardGeometry, Point},
     config::{self, MoveMode, Settings},
-    detection::get_fen_from_position,
     fen::{is_two_square_king_move, rook_move, update_fen_castling_rights, CastleSide},
     notation::Move,
     promotion::detect_promotion_pieces,
@@ -28,13 +27,28 @@ pub trait BoardSource {
 pub struct Perception<'a, C, P> {
     pub capture: C,
     pub reader: &'a mut BoardReader<P>,
+    pub settings: &'a Settings,
 }
 impl<C: Capture, P: Predictor> BoardSource for Perception<'_, C, P> {
     fn observe(&mut self, color: Color, cancelled: &AtomicBool) -> Result<Observation, String> {
-        desktop::observe(&mut self.capture, self.reader, color, cancelled)
+        desktop::observe_with_settings(
+            &mut self.capture,
+            self.reader,
+            color,
+            self.settings,
+            cancelled,
+        )
     }
     fn raw(&mut self, cancelled: &AtomicBool) -> Result<RawObservation, String> {
-        desktop::capture_positions(&mut self.capture, self.reader, false, cancelled)
+        let mut raw = desktop::capture_positions(
+            &mut self.capture,
+            self.reader,
+            false,
+            self.settings,
+            cancelled,
+        )?;
+        raw.boxes = crate::calibration::calibrated_boxes(&raw, self.settings);
+        Ok(raw)
     }
 }
 pub trait Automation {
@@ -74,6 +88,8 @@ pub trait Automation {
             thread::sleep(remaining.min(Duration::from_millis(5)));
         }
     }
+    /// Applies per-session timing and trajectory settings before automation starts.
+    fn configure(&mut self, _settings: &Settings) {}
 }
 #[cfg(windows)]
 impl Automation for desktop::windows::WindowsPointer {
@@ -319,6 +335,23 @@ fn fresh(captured_at: Instant) -> Result<(), PlayError> {
         Ok(())
     }
 }
+/// Randomized think delay before touching the board, plus an occasional longer pause.
+fn human_delay(
+    input: &mut impl Automation,
+    settings: &Settings,
+    cancelled: &AtomicBool,
+) -> Result<(), InputError> {
+    if !settings.humanize {
+        return Ok(());
+    }
+    let min = settings.human_delay_min.max(0.);
+    let max = settings.human_delay_max.max(min);
+    let mut seconds = min + (max - min) * desktop::input::random_unit();
+    if desktop::input::random_unit() < settings.human_pause_chance.clamp(0., 1.) {
+        seconds += 1.0 + desktop::input::random_unit() * 2.5;
+    }
+    input.wait(Duration::from_secs_f64(seconds), cancelled)
+}
 fn observe(
     source: &mut impl BoardSource,
     input: &mut impl Automation,
@@ -344,23 +377,32 @@ fn observe(
     crate::telemetry::record_detection_failure();
     Err(PlayError::Detection(last))
 }
+fn human_variation(settings: &Settings) -> f64 {
+    if settings.humanize {
+        settings.human_variation.clamp(0., 1.)
+    } else {
+        1.
+    }
+}
 fn dispatch(
     input: &mut impl Automation,
     observation: &Observation,
     color: Color,
     mv: Move,
     mode: MoveMode,
+    variation: f64,
     cancelled: &AtomicBool,
 ) -> Result<(), PlayError> {
     check(cancelled)?;
     fresh(observation.captured_at)?;
     let (from, to) = mv.indices(color);
+    let limit = 16. * variation.clamp(0., 1.);
     let mut point = |square: (usize, usize)| {
         observation
             .board
             .geometry
             .center(square.0, square.1)
-            .and_then(|point| input.humanize(point, observation.board.geometry.square_size, 16.))
+            .and_then(|point| input.humanize(point, observation.board.geometry.square_size, limit))
             .and_then(|p| observation.source.input_point(p))
             .map_err(PlayError::Detection)
     };
@@ -466,6 +508,7 @@ struct CastleMove<'a> {
     side: CastleSide,
     expected: &'a str,
 }
+#[allow(clippy::too_many_arguments)]
 fn castle(
     source: &mut impl BoardSource,
     input: &mut impl Automation,
@@ -473,6 +516,7 @@ fn castle(
     color: Color,
     plan: CastleMove<'_>,
     mode: MoveMode,
+    variation: f64,
     cancelled: &AtomicBool,
 ) -> Result<bool, PlayError> {
     let CastleMove {
@@ -522,7 +566,9 @@ fn castle(
     }
     check(cancelled)?;
     if let Some(current) = fallback {
-        dispatch(input, &current, color, rook_move, mode, cancelled)?;
+        dispatch(
+            input, &current, color, rook_move, mode, variation, cancelled,
+        )?;
         settle(input, mode, cancelled)?;
         return Ok(false);
     }
@@ -585,6 +631,7 @@ fn menu_choice(
     }
     Ok(choice)
 }
+#[allow(clippy::too_many_arguments)]
 fn promote(
     source: &mut impl BoardSource,
     input: &mut impl Automation,
@@ -592,8 +639,10 @@ fn promote(
     color: Color,
     mv: Move,
     expected: &str,
+    settings: &Settings,
     cancelled: &AtomicBool,
 ) -> Result<bool, PlayError> {
+    let variation = human_variation(settings);
     let deadline = Instant::now() + Duration::from_millis(1500);
     for _ in 0..10 {
         check(cancelled)?;
@@ -615,8 +664,8 @@ fn promote(
             if !same_geometry(reference.board.geometry, geometry) {
                 return Err(PlayError::GeometryChanged);
             }
-            if let Some(current) =
-                get_fen_from_position(color, &raw.boxes).map_err(PlayError::Detection)?
+            if let Some(current) = crate::calibration::read_board(color, &raw.boxes, settings)
+                .map_err(PlayError::Detection)?
             {
                 if placement(&current.fen) == placement(expected) {
                     return Ok(true);
@@ -629,7 +678,7 @@ fn promote(
                 fresh(raw.captured_at)?;
                 check(cancelled)?;
                 let point = input
-                    .humanize(point, geometry.square_size, 8.)
+                    .humanize(point, geometry.square_size, 8. * variation)
                     .map_err(PlayError::Detection)?;
                 input.tap(
                     raw.source
@@ -860,6 +909,10 @@ pub fn play_position(
         && !engine
             .has_legal_moves(expected, cancelled)
             .map_err(PlayError::Engine)?;
+    if settings.humanize {
+        progress(Progress::Status("Thinking like a human..."));
+        human_delay(input, settings, cancelled)?;
+    }
     progress(Progress::Status("Checking board before input..."));
     let current = observe(source, input, color, cancelled)?;
     geometry(&original, &current)?;
@@ -867,7 +920,16 @@ pub fn play_position(
         return Err(PlayError::PositionChanged);
     }
     progress(Progress::Dispatching);
-    dispatch(input, &current, color, mv, settings.move_mode, cancelled)?;
+    let variation = human_variation(settings);
+    dispatch(
+        input,
+        &current,
+        color,
+        mv,
+        settings.move_mode,
+        variation,
+        cancelled,
+    )?;
     let mut confirmed = false;
     if let Some(side) = side {
         confirmed = match castle(
@@ -881,6 +943,7 @@ pub fn play_position(
                 expected,
             },
             settings.move_mode,
+            variation,
             cancelled,
         ) {
             Ok(value) => value,
@@ -892,7 +955,9 @@ pub fn play_position(
     }
     if mv.promotion.is_some() {
         progress(Progress::Status("Checking promotion..."));
-        confirmed = promote(source, input, &current, color, mv, expected, cancelled)?;
+        confirmed = promote(
+            source, input, &current, color, mv, expected, settings, cancelled,
+        )?;
     }
     let confirmed_fen = if !confirmed {
         progress(Progress::Status("Verifying move..."));
