@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <rect x="40" y="40" width="944" height="944" rx="208" fill="#211617" stroke="#4A2D2F" stroke-width="20"/>
+  <circle cx="512" cy="512" r="370" fill="#C94A40"/>
+  <path fill="#F6EAE7" fill-rule="evenodd" transform="translate(512,512) scale(0.68) translate(-504,-500)" d="
+    M 244 812
+    L 244 744
+    C 250 684 286 640 340 588
+    L 398 532
+    L 316 476
+    L 392 404
+    L 364 330
+    L 468 342
+    C 492 262 552 206 638 200
+    L 652 108
+    L 726 188
+    C 766 206 794 238 810 286
+    L 834 340
+    L 914 386
+    L 868 470
+    L 788 470
+    L 726 506
+    L 700 554
+    L 726 616
+    L 782 732
+    L 782 812
+    L 848 812
+    L 848 878
+    L 160 878
+    L 160 812
+    L 244 812
+    Z
+    M 650 286
+    A 28 28 0 1 0 706 286
+    A 28 28 0 1 0 650 286
+    Z
+  "/>
+</svg>

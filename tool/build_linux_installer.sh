@@ -116,7 +116,7 @@ mkdir -p "$debroot/opt" "$debroot/DEBIAN" "$debroot/usr/bin" \
 cp -a "$appdir" "$debroot/opt/hxegine"
 printf '#!/bin/sh\nexec /opt/hxegine/AppRun "$@"\n' > "$debroot/usr/bin/hxegine"
 chmod 755 "$debroot/usr/bin/hxegine"
-install -m 644 "$repo/packaging/linux/hxegine.desktop" "$debroot/usr/share/applications/io.github.otakuweber.hxegine.desktop"
+install -m 644 "$repo/packaging/linux/hxegine.desktop" "$debroot/usr/share/applications/io.github.hirakov.hxegine.desktop"
 install -m 644 "$repo/packaging/linux/hxegine.png" "$debroot/usr/share/icons/hicolor/512x512/apps/hxegine.png"
 install -m 644 "$repo/LICENSE" "$debroot/usr/share/doc/hxegine/copyright"
 # Debian sorts prereleases before the corresponding stable version.

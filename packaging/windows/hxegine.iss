@@ -3,10 +3,10 @@
 #endif
 #ifdef TestPackage
   #define AppName "HxEgine Installer Test"
-  #define AppId "io.github.otakuweber.hxegine.installer-test"
+  #define AppId "io.github.hirakov.hxegine.installer-test"
 #else
   #define AppName "HxEgine"
-  #define AppId "io.github.otakuweber.hxegine.desktop"
+  #define AppId "io.github.hirakov.hxegine.desktop"
 #endif
 
 [Setup]

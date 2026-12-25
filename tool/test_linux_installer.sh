@@ -8,7 +8,7 @@ trap 'rm -rf -- "$testroot"' EXIT
 payload="$testroot/payload"
 data="$testroot/data with spaces"
 app="$data/hxegine/app"
-desktop="$data/applications/io.github.otakuweber.hxegine.desktop"
+desktop="$data/applications/io.github.hirakov.hxegine.desktop"
 mkdir -p "$payload/AppDir/lib" "$payload/AppDir/data" "$payload/AppDir/apprun-hooks"
 cp "$repo/packaging/linux/install.sh" "$payload/install.sh"
 cp "$repo/packaging/linux/AppRun" "$payload/AppDir/AppRun"
@@ -111,7 +111,7 @@ if [ -n "$makeself" ]; then
     grep -qx 'argument with spaces' "$testroot/portable-trace"
     extracted="$(sed -n 's/^bundle=//p' "$testroot/portable-trace")"
     [ -n "$extracted" ] && [ ! -e "$extracted" ]
-    [ ! -e "$testroot/portable-profile/applications/io.github.otakuweber.hxegine.desktop" ]
+    [ ! -e "$testroot/portable-profile/applications/io.github.hirakov.hxegine.desktop" ]
     if [ "$launch" = 1 ]; then
       printf 'saved engine\n' > "$testroot/portable-profile/hxegine/native/stockfish"
       printf 'custom options\n' > "$testroot/portable-profile/hxegine/engine_config.txt"
@@ -144,6 +144,6 @@ if [ -n "${2:-}" ]; then
   sh "$portable" --noexec --target "$testroot/portable-extracted"
   [ -f "$testroot/portable-extracted/.hxegine-portable" ]
   HXEGINE_BUNDLE_TEST="$testroot/portable-extracted" cargo test --manifest-path "$repo/native/Cargo.toml" --test resources relocated_bundle_resolves_default_assets_without_checkout_paths -- --ignored
-  [ ! -e "$testroot/real-portable-profile/applications/io.github.otakuweber.hxegine.desktop" ]
+  [ ! -e "$testroot/real-portable-profile/applications/io.github.hirakov.hxegine.desktop" ]
 fi
 printf 'Linux installer lifecycle and launcher checks passed.\n'

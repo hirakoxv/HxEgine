@@ -158,6 +158,18 @@ impl EngineService {
         cancelled: &AtomicBool,
         mut progress: impl FnMut(u32, Option<Score>),
     ) -> io::Result<Analysis> {
+        self.get_best_move_with_candidates(depth, fen, cancelled, |depth, score, _| {
+            progress(depth, score)
+        })
+    }
+    /// Like `get_best_move`, also reporting the best root moves known at each UCI update.
+    pub fn get_best_move_with_candidates(
+        &mut self,
+        depth: u32,
+        fen: &str,
+        cancelled: &AtomicBool,
+        mut progress: impl FnMut(u32, Option<Score>, &[Candidate]),
+    ) -> io::Result<Analysis> {
         validate_fen(fen)?;
         if !(1..=128).contains(&depth) {
             return Err(invalid("Analysis depth must be between 1 and 128"));
@@ -472,7 +484,7 @@ impl EngineProcess {
         depth: u32,
         fen: &str,
         cancelled: &AtomicBool,
-        progress: &mut impl FnMut(u32, Option<Score>),
+        progress: &mut impl FnMut(u32, Option<Score>, &[Candidate]),
         timeouts: Timeouts,
     ) -> io::Result<Analysis> {
         self.send(&format!("position fen {fen}"))?;
@@ -532,7 +544,6 @@ impl EngineProcess {
                     if let Some(score) = parse_score(&parts) {
                         analysis.score = Some(score);
                     }
-                    progress(analysis.depth, analysis.score);
                 }
                 let entry = root_moves.entry(multipv).or_default();
                 if let Some(score) = parse_score(&parts) {
@@ -545,6 +556,12 @@ impl EngineProcess {
                     .filter(|mv| Move::parse(mv).is_ok())
                 {
                     entry.0 = Some((*mv).to_owned());
+                }
+                // Publish best root moves during the search so live arrow overlays can
+                // follow an Auto/Play search without waiting for its final result.
+                let candidates = stream_candidates(&analysis, &root_moves);
+                if !candidates.is_empty() {
+                    progress(analysis.depth, analysis.score, &candidates);
                 }
             }
             if parts.first() == Some(&"bestmove") {
@@ -620,6 +637,33 @@ impl Drop for EngineProcess {
 }
 fn placement(fen: &str) -> &str {
     fen.split_whitespace().next().unwrap_or("")
+}
+/// Best root moves available so far, in MultiPV order, keeping the primary score authoritative.
+fn stream_candidates(
+    analysis: &Analysis,
+    root_moves: &std::collections::BTreeMap<usize, (Option<String>, Option<Score>)>,
+) -> Vec<Candidate> {
+    let mut candidates: Vec<Candidate> = Vec::with_capacity(MULTIPV);
+    for (&index, (mv, score)) in root_moves {
+        let Some(mv) = mv else { continue };
+        if candidates.iter().any(|candidate| candidate.mv == *mv) {
+            continue;
+        }
+        let score = if index == 1 {
+            analysis.score.or(*score)
+        } else {
+            *score
+        };
+        candidates.push(Candidate {
+            mv: mv.clone(),
+            score,
+            probability: win_probability(score),
+        });
+        if candidates.len() == MULTIPV {
+            break;
+        }
+    }
+    candidates
 }
 fn read_line(reader: &mut impl BufRead) -> io::Result<String> {
     let mut line = String::new();

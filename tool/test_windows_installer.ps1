@@ -6,7 +6,7 @@ $ErrorActionPreference = 'Stop'
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $work = Join-Path $repo ('native/target/windows-installer-smoke/' + [guid]::NewGuid().ToString('N'))
 $install = Join-Path $work 'installed app'
-$registry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\io.github.otakuweber.hxegine.installer-test_is1'
+$registry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\io.github.hirakov.hxegine.installer-test_is1'
 if (Test-Path -LiteralPath $registry) { throw 'An earlier installer-test registration exists; remove that test installation first.' }
 New-Item -ItemType Directory -Force -Path $work | Out-Null
 $builder = @{ BundleDir = $BundleDir; OutputDir = (Join-Path $work 'packages with spaces'); TestPackage = $true }

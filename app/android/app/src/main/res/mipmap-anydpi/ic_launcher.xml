@@ -2,6 +2,6 @@
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/hxegine_icon_background" />
     <item>
-        <bitmap android:src="@drawable/hxegine_logo" android:gravity="fill" />
+        <bitmap android:src="@drawable/hxegine_icon_foreground" android:gravity="fill" />
     </item>
 </layer-list>

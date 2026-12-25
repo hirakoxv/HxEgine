@@ -1,7 +1,7 @@
 //! Serialized capture, analysis, execution and visual verification.
 use crate::{
     desktop::{self, input::InputError, Capture, CaptureBounds, Observation, RawObservation},
-    engine::{Analysis, EngineService, Score},
+    engine::{Analysis, Candidate, EngineService, Score},
     vision::{BoardReader, Predictor},
 };
 use hxegine_core::{
@@ -136,7 +136,7 @@ pub trait Analyzer {
         depth: u32,
         fen: &str,
         cancelled: &AtomicBool,
-        progress: &mut dyn FnMut(u32, Option<Score>),
+        progress: &mut dyn FnMut(u32, Option<Score>, &[Candidate]),
     ) -> Result<Analysis, String>;
     fn reconcile_reply(
         &mut self,
@@ -161,9 +161,9 @@ impl Analyzer for EngineService {
         depth: u32,
         fen: &str,
         cancelled: &AtomicBool,
-        progress: &mut dyn FnMut(u32, Option<Score>),
+        progress: &mut dyn FnMut(u32, Option<Score>, &[Candidate]),
     ) -> Result<Analysis, String> {
-        self.get_best_move(depth, fen, cancelled, progress)
+        self.get_best_move_with_candidates(depth, fen, cancelled, progress)
             .map_err(|e| e.to_string())
     }
 }
@@ -231,9 +231,21 @@ impl From<InputError> for PlayError {
         }
     }
 }
+/// Screen-space live-evaluation data produced by an operation that has the board and engine.
+#[derive(Clone)]
+pub struct LiveEvaluation {
+    pub fen: String,
+    pub geometry: BoardGeometry,
+    pub source: CaptureBounds,
+    pub orientation: Color,
+    pub depth: u32,
+    pub score: Option<Score>,
+    pub candidates: Vec<Candidate>,
+}
 pub enum Progress {
     Status(&'static str),
     Analysis(u32, Option<Score>),
+    Live(LiveEvaluation),
     Candidate(Analysis),
     Observed(KnownPosition),
     Played(MoveOutcome),
@@ -762,11 +774,38 @@ pub fn play_position(
     };
     check(cancelled)?;
     let analysis = engine
-        .analyze(settings.depth, &fen, cancelled, &mut |depth, score| {
-            progress(Progress::Analysis(depth, score))
-        })
+        .analyze(
+            settings.depth,
+            &fen,
+            cancelled,
+            &mut |depth, score, candidates| {
+                progress(Progress::Analysis(depth, score));
+                if !candidates.is_empty() {
+                    progress(Progress::Live(LiveEvaluation {
+                        fen: fen.clone(),
+                        geometry: original.board.geometry,
+                        source: original.source,
+                        orientation: color,
+                        depth,
+                        score,
+                        candidates: candidates.to_vec(),
+                    }));
+                }
+            },
+        )
         .map_err(PlayError::Engine)?;
     check(cancelled)?;
+    // The final list also covers Maia's chosen candidates (Stockfish streams its root
+    // moves while searching, so arrows can follow the whole Auto/Play analysis).
+    progress(Progress::Live(LiveEvaluation {
+        fen: fen.clone(),
+        geometry: original.board.geometry,
+        source: original.source,
+        orientation: color,
+        depth: analysis.depth,
+        score: analysis.score,
+        candidates: analysis.candidates.clone(),
+    }));
     progress(Progress::Candidate(analysis.clone()));
     let Some(value) = analysis.best_move.as_deref() else {
         return Ok(MoveOutcome {

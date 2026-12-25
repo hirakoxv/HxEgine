@@ -6,4 +6,4 @@ Exec=hxegine
 Icon=hxegine
 Terminal=false
 Categories=Game;BoardGame;
-StartupWMClass=io.github.otakuweber.hxegine
+StartupWMClass=io.github.hirakov.hxegine

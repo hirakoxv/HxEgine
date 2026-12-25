@@ -1,4 +1,4 @@
-package io.github.otakuweber.hxegine
+package io.github.hirakov.hxegine
 
 import java.io.File
 import java.io.InputStream

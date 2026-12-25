@@ -1,4 +1,4 @@
-package io.github.otakuweber.hxegine
+package io.github.hirakov.hxegine
 
 import android.app.Activity
 import android.content.Intent

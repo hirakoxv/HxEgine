@@ -235,7 +235,7 @@ fn human_player_picks_varied_legal_moves_and_handles_game_over() {
     for _ in 0..12 {
         let started = std::time::Instant::now();
         let analysis = player
-            .analyze(0, start, &cancelled, &mut |_, _| {})
+            .analyze(0, start, &cancelled, &mut |_, _, _| {})
             .unwrap();
         let chosen = analysis.best_move.unwrap();
         assert!(analysis.updated_fen.unwrap().contains(" b "));
@@ -252,7 +252,9 @@ fn human_player_picks_varied_legal_moves_and_handles_game_over() {
     for case in fixture().iter().take(20) {
         let fen = case["fen"].as_str().unwrap();
         let legal = strings(&case["legal"]);
-        let analysis = player.analyze(0, fen, &cancelled, &mut |_, _| {}).unwrap();
+        let analysis = player
+            .analyze(0, fen, &cancelled, &mut |_, _, _| {})
+            .unwrap();
         assert!(
             legal.contains(analysis.best_move.as_ref().unwrap()),
             "{fen}"
@@ -261,7 +263,7 @@ fn human_player_picks_varied_legal_moves_and_handles_game_over() {
     // Checkmated side: no move, and Stockfish's mate score is kept for the game result.
     let mated = "R5k1/5ppp/8/8/8/8/5PPP/6K1 b - - 1 1";
     let analysis = player
-        .analyze(0, mated, &cancelled, &mut |_, _| {})
+        .analyze(0, mated, &cancelled, &mut |_, _, _| {})
         .unwrap();
     assert_eq!(analysis.best_move, None);
     assert_eq!(analysis.score, Some(Score::Mate(0)));

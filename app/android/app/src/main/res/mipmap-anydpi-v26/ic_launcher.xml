@@ -2,6 +2,6 @@
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/hxegine_icon_background" />
     <foreground>
-        <inset android:inset="15%" android:drawable="@drawable/hxegine_logo" />
+        <inset android:inset="20%" android:drawable="@drawable/hxegine_icon_foreground" />
     </foreground>
 </adaptive-icon>

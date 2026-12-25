@@ -31,7 +31,7 @@ foreach ($variant in $expected.Keys) {
     & "$tools/zipalign$suffix" -c -P 16 4 $apk
     if ($LASTEXITCODE -ne 0) { throw "APK alignment validation failed: $variant" }
     $package = (& "$tools/aapt$suffix" dump badging $apk | Select-String '^package:').ToString()
-    if ($package -notmatch "name='io.github.otakuweber.hxegine'" -or $package -notmatch "versionName='$([regex]::Escape($version))'" -or $package -notmatch "versionCode='$build'") {
+    if ($package -notmatch "name='io.github.hirakov.hxegine'" -or $package -notmatch "versionName='$([regex]::Escape($version))'" -or $package -notmatch "versionCode='$build'") {
         throw "APK identity/version mismatch: $variant"
     }
     $permissions = (& "$tools/aapt$suffix" dump permissions $apk) -join "`n"

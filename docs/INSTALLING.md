@@ -17,9 +17,11 @@ For development builds, desktop packages are also attached to [successful main-b
 
 CI artifacts keep longer build names: the installer is `HxEgine-VERSION-windows-x64-setup.exe` inside `HxEgine-windows-x64-installer`, the portable build is `HxEgine-windows-x64.zip` inside `HxEgine-windows-x64`, the Linux files are in `HxEgine-linux-x64-portable`, `-packages` and `-installer`, the Mac DMG is in `HxEgine-macos-universal`, and `HxEgine-android-candidates` holds APKs signed with a temporary CI key that need maintainer re-signing before distribution.
 
-The current Windows installer is unsigned. Existing Android APKs use a development signing key; production signing is still a publisher task. A file named “release” is a build mode, not proof of publisher signing. Review any security warning before choosing to install.
+The current Windows installer is unsigned. Official GitHub release Android APKs are signed with the maintainer key so later releases with the same package ID can update in place; CI artifact APKs use a temporary runner key and are for testing only. A file named “release” is a build mode, not proof of publisher signing. Review any security warning before choosing to install.
 
-Publisher signing configuration, developer identity verification and the Play Protect appeal procedure are documented in [release maintenance](RELEASING.md#android-signing-and-google-review). Existing published APKs have not been approved by that procedure merely because the build configuration supports a publisher key.
+Publisher signing configuration, developer identity verification and the Play Protect appeal procedure are documented in [release maintenance](RELEASING.md#android-signing-and-google-review). Signing only establishes update identity; Google developer verification and Play Protect approval are separate.
+
+Starting with 3.4.2, desktop application identifiers use `io.github.hirakov.hxegine` as well. If an older desktop copy remains registered after updating, uninstall it to avoid duplicate menu entries or shortcuts.
 
 ## Windows x64
 
@@ -133,6 +135,7 @@ On first launch, let Stockfish setup complete. For an offline setup, place a com
 
 ## Android
 
+Starting with 3.4.2, the Android application ID is `io.github.hirakov.hxegine` (previously `io.github.otakuweber.hxegine`). Android treats it as a separate app: to move from 3.4.1 or earlier, uninstall the old package first, then install the new APK. Export anything you need first; old app-private settings and downloaded models are removed. Later builds with the same package and signing key update in place.
 
 Since 3.1.0, each release provides these APKs; older 3.0.0 downloads contain ARM64 only. Each variant includes its matching Rust runtime, ONNX Runtime and Stockfish executable:
 
@@ -149,7 +152,7 @@ All require Android 7 / API 24 or newer. Flutter release builds do not support 3
 2. Open HxEgine and choose your color. Enable **HxEgine touch control** in Android Accessibility when prompted; this lets the app tap and drag pieces.
 3. Choose **Share entire display** and approve Android's screen-sharing consent. Sharing only one app can prevent the detector/input coordinates from matching the display.
 4. Allow notifications when requested so running controls, Stop and Exit remain accessible. No separate general draw-over-other-apps permission is needed for the accessibility overlay.
-5. Switch to the board. Tap the movable logo bubble to expand Play / Auto / Stop and Arrows on / off / Exit. The small button at the top right shows your color (W, B or Auto); tap it between moves to switch Auto → White → Black without opening the app. Drag the bubble or panel header away from the board. While busy, tapping the collapsed Stop icon pauses moves. **Arrows on** shows live Stockfish or Maia move arrows and percentages over the board while you play; turn it off with **Arrows off** or the **Live move arrows** checkbox in the app.
+5. Switch to the board. Tap the movable logo bubble to expand Play / Auto / Stop and Arrows on / off / Exit. The small button at the top right shows your color (W, B or Auto); tap it between moves to switch Auto → White → Black without opening the app. Drag the bubble or panel header away from the board. While busy, tapping the collapsed Stop icon pauses moves. **Arrows on** shows live Stockfish or Maia move arrows and percentages over the board on your turn while you play and while Auto or Play analyzes your move; arrows hide on the opponent's turn and after a move. Turn them off with **Arrows off** or the **Live move arrows** checkbox in the app.
 
 Opening the dashboard or dragging the controls pauses automation. **Stop** pauses moves; **Exit** also ends sharing and closes the engine. After capture loss, screen lock or display changes, reconnect screen sharing rather than expecting old permission tokens to be reused.
 
@@ -159,7 +162,7 @@ Some chess apps block screenshots and screen sharing on certain screens. The che
 
 HxEgine can't change this. The block is enforced by Android for the chess app, and getting around it would need a rooted phone, which HxEgine doesn't support. Use HxEgine where the app allows screen capture: games against bots, analysis and practice positions. If a site blocks capture in a mode, treat that as its rule for that mode.
 
-**Update:** install the newer APK over the existing app using the same signing key; settings are preserved. An APK signed with a different key cannot update the installed app. Use a matching publisher build instead of uninstalling just to work around a key mismatch. **Uninstall:** Android removes the app and its private settings; export anything you need first.
+**Update:** install the newer APK over the existing app using the same package ID and signing key; settings are preserved. An APK signed with a different key—or the 3.4.2 package rename from `io.github.otakuweber.hxegine` to `io.github.hirakov.hxegine`—cannot update the installed app in place. For the package rename, uninstall the old app and install the new APK; export anything you need first. Use a matching publisher build instead of uninstalling just to work around a key mismatch. **Uninstall:** Android removes the app and its private settings; export anything you need first.
 
 ### Android installation and restricted settings
 

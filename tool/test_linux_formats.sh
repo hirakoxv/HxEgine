@@ -27,7 +27,7 @@ dpkg-deb -x "$deb" "$work/deb"
 installed="$work/deb/opt/hxegine"
 [ -f "$installed/.hxegine-portable" ]
 grep -Fqx 'exec /opt/hxegine/AppRun "$@"' "$work/deb/usr/bin/hxegine"
-desktop-file-validate "$work/deb/usr/share/applications/io.github.otakuweber.hxegine.desktop"
+desktop-file-validate "$work/deb/usr/share/applications/io.github.hirakov.hxegine.desktop"
 env -u HXEGINE_DATA_HOME -u HXEGINE_ENGINE_HOME XDG_DATA_HOME="$work/profile" \
   timeout 30s xvfb-run -a "$installed/AppRun" --help | grep -F 'Usage: hxegine'
 HXEGINE_BUNDLE_TEST="$installed" cargo test --manifest-path "$repo/native/Cargo.toml" --test resources relocated_bundle_resolves_default_assets_without_checkout_paths -- --ignored
@@ -36,5 +36,5 @@ for payload in "$image" "$installed"; do
   printf '%s  %s\n' "$expected" "$payload/chess_detection.onnx" | sha256sum -c -
   [ ! -e "$payload/stockfish" ] && [ ! -e "$payload/engine_config.txt" ]
 done
-[ ! -e "$work/profile/applications/io.github.otakuweber.hxegine.desktop" ]
+[ ! -e "$work/profile/applications/io.github.hirakov.hxegine.desktop" ]
 printf 'AppImage and Debian package checks passed.\n'

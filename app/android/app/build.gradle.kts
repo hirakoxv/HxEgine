@@ -32,7 +32,7 @@ if (signingFile.isFile) {
 }
 
 android {
-    namespace = "io.github.otakuweber.hxegine"
+    namespace = "io.github.hirakov.hxegine"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -46,7 +46,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "io.github.otakuweber.hxegine"
+        applicationId = "io.github.hirakov.hxegine"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

@@ -679,6 +679,7 @@ impl Session {
         self.cancel();
         self.generation.fetch_add(1, Ordering::AcqRel);
         s.auto_mode = false;
+        s.live = None;
         if s.input_in_flight {
             s.history_valid = false;
         }
@@ -751,6 +752,9 @@ impl Session {
                 } else {
                     state.status = "Stopped".into();
                 }
+                // A finished or failed operation must not leave its last search arrows
+                // behind; the idle live worker (Android) can publish fresh hints again.
+                state.live = None;
                 state.busy = false;
                 state.think_started = None;
                 log::info!(target:"session","{operation} generation {id} ended after {:?}: {}",started.elapsed(),state.status);
@@ -1333,6 +1337,11 @@ impl Session {
                 if status == "Analyzing board..." {
                     state.think_started = Some(Instant::now());
                 }
+                // Opponent turns do not show the player's move arrows.
+                if status.starts_with("Waiting") || status.starts_with("Checking for your opponent")
+                {
+                    state.live = None;
+                }
                 log::debug!(target:"session", "Generation {id}: {status}");
                 state.status = status.into();
             }
@@ -1356,16 +1365,36 @@ impl Session {
                     candidates: Vec::new(),
                 });
             }
+            Progress::Live(live) => {
+                // Auto/Play owns the engine while it runs, so its own analysis feeds the
+                // same arrows the idle live worker publishes on the player's turn.
+                state.live = state.show_arrows.then_some(LiveHint {
+                    fen: live.fen,
+                    geometry: live.geometry,
+                    source: live.source,
+                    orientation: live.orientation,
+                    depth: live.depth,
+                    score: live.score,
+                    candidates: live.candidates,
+                });
+            }
             Progress::Candidate(analysis) => {
                 if let Some(started) = state.think_started.take() {
                     crate::telemetry::record_think_time(started.elapsed());
                 }
                 state.analysis = Some(analysis);
             }
-            Progress::Observed(position) => confirm(&mut state, position)?,
-            Progress::Played(outcome) => played(&mut state, outcome)?,
+            Progress::Observed(position) => {
+                confirm(&mut state, position)?;
+                state.live = None;
+            }
+            Progress::Played(outcome) => {
+                played(&mut state, outcome)?;
+                state.live = None;
+            }
             Progress::Terminal => {
                 state.history_valid = false;
+                state.live = None;
                 let score = state.analysis.as_ref().and_then(|analysis| analysis.score);
                 finish_game(&mut state, score);
             }
@@ -2169,6 +2198,75 @@ mod tests {
         let snapshot = session.snapshot();
         assert_eq!(snapshot["show_arrows"], false);
         assert_eq!(snapshot["live"], Value::Null);
+    }
+    #[test]
+    fn auto_analysis_publishes_live_arrows_on_the_players_turn_and_clears_them_after() {
+        let session = Arc::new(Session::default());
+        {
+            let mut state = lock(&session.state);
+            state.engine_ready = true;
+            state.capture_ready = true;
+            state.game.color_indicator = Some(Color::White);
+            state.busy = true;
+            state.auto_mode = true;
+            state.operation = Some("auto");
+        }
+        let geometry = BoardGeometry::new(100., 50., 80.).unwrap();
+        let source = CaptureBounds {
+            x: -1000,
+            y: 200,
+            width: 1920,
+            height: 1080,
+        };
+        let live = || crate::controller::LiveEvaluation {
+            fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1".into(),
+            geometry,
+            source,
+            orientation: Color::White,
+            depth: 5,
+            score: Some(Score::Centipawns(35)),
+            candidates: vec![Candidate {
+                mv: "e2e4".into(),
+                score: Some(Score::Centipawns(35)),
+                probability: 55,
+            }],
+        };
+        session.progress(0, 8, Progress::Live(live())).unwrap();
+        let snapshot = session.snapshot();
+        assert_eq!(snapshot["busy"], true);
+        assert_eq!(snapshot["auto_mode"], true);
+        assert_eq!(snapshot["live"]["candidates"][0]["move"], "e2e4");
+        assert_eq!(snapshot["live"]["arrows"][0]["x1"].as_f64(), Some(-540.0));
+        assert_eq!(snapshot["live"]["arrows"][0]["y1"].as_f64(), Some(770.0));
+        // Opponent turns and completed moves do not leave stale player arrows on screen.
+        session
+            .progress(0, 8, Progress::Status("Waiting for opponent..."))
+            .unwrap();
+        assert_eq!(session.snapshot()["live"], Value::Null);
+        session.progress(0, 8, Progress::Live(live())).unwrap();
+        assert!(session.snapshot()["live"].is_object());
+        session
+            .progress(
+                0,
+                8,
+                Progress::Played(MoveOutcome {
+                    analysis: Analysis {
+                        best_move: Some("e2e4".into()),
+                        updated_fen: None,
+                        score: Some(Score::Centipawns(35)),
+                        depth: 8,
+                        stopped: false,
+                        candidates: Vec::new(),
+                    },
+                    confirmed_fen: Some(
+                        "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1".into(),
+                    ),
+                    geometry,
+                    source,
+                }),
+            )
+            .unwrap();
+        assert_eq!(session.snapshot()["live"], Value::Null);
     }
     #[test]
     fn another_session_cannot_start_desktop_work_while_a_move_owns_input() {

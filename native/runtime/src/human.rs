@@ -120,7 +120,7 @@ impl Analyzer for HumanPlayer<'_> {
         _depth: u32,
         fen: &str,
         cancelled: &AtomicBool,
-        progress: &mut dyn FnMut(u32, Option<Score>),
+        progress: &mut dyn FnMut(u32, Option<Score>, &[Candidate]),
     ) -> Result<Analysis, String> {
         let legal = self
             .engine
@@ -128,7 +128,12 @@ impl Analyzer for HumanPlayer<'_> {
             .map_err(|e| e.to_string())?;
         let best = self
             .engine
-            .get_best_move(self.check_depth, fen, cancelled, &mut *progress)
+            .get_best_move_with_candidates(
+                self.check_depth,
+                fen,
+                cancelled,
+                &mut |depth, score, _| progress(depth, score, &[]),
+            )
             .map_err(|e| e.to_string())?;
         if legal.is_empty() || best.best_move.is_none() {
             // Mate or stalemate on the board: Stockfish's result says which.
@@ -244,7 +249,7 @@ impl Analyzer for Player<'_, '_> {
         depth: u32,
         fen: &str,
         cancelled: &AtomicBool,
-        progress: &mut dyn FnMut(u32, Option<Score>),
+        progress: &mut dyn FnMut(u32, Option<Score>, &[Candidate]),
     ) -> Result<Analysis, String> {
         match self {
             Player::Stockfish(e) => Analyzer::analyze(&mut **e, depth, fen, cancelled, progress),

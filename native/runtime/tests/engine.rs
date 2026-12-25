@@ -283,6 +283,29 @@ fn multipv_lines_become_ranked_candidates_with_win_probabilities() {
 }
 
 #[test]
+fn live_search_progress_reports_root_candidates_before_bestmove() {
+    let mut engine = service("multipv_pv");
+    let mut streamed: Vec<Vec<String>> = Vec::new();
+    let analysis = engine
+        .get_best_move_with_candidates(6, START, &AtomicBool::new(false), |_, _, candidates| {
+            streamed.push(
+                candidates
+                    .iter()
+                    .map(|candidate| candidate.mv.clone())
+                    .collect(),
+            );
+        })
+        .unwrap();
+    assert_eq!(analysis.best_move.as_deref(), Some("e2e4"));
+    assert!(
+        streamed
+            .iter()
+            .any(|moves| moves == &["e2e4".to_owned(), "d2d4".into(), "g1f3".into()]),
+        "candidate updates: {streamed:?}"
+    );
+}
+
+#[test]
 fn silent_startup_has_a_real_deadline() {
     let mut engine = EngineService::new(
         engine_command("silent"),

@@ -13,7 +13,7 @@ for the one-time engine/model download and optional update checks.
 - Stockfish engine with configurable depth and screenshot delay
 - Maia-2 human mode with rating from Under 1100 to 2000+
 - Auto play, castling rights, drag or click move input
-- Live move arrows with percentages on Android, drawn over the board without blocking input
+- Live move arrows with percentages on Android, including while Auto analyzes your turn, drawn over the board without blocking input
 - Global shortcuts on desktop and a floating control bubble on Android
 - Windows, Linux, macOS and Android builds
 
@@ -48,7 +48,7 @@ Android and desktop CI are defined in
 4. On desktop press Play next move or enable Auto next moves. On Android share
    the display and use the floating controls. Tap **Arrows on / Arrows off** in the
    floating panel (or **Live move arrows** in the app) to show Stockfish or Maia
-   candidates over the board.
+   candidates over the board on your turn, including while Auto is analyzing.
 
 While playing, `P` plays the next move, `A` toggles Auto, `Esc` stops and goes
 back to the color screen. `←` / `→` change depth (Stockfish) or rating (Maia).

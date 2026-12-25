@@ -10,7 +10,7 @@ use hxegine_runtime::{
         Progress,
     },
     desktop::{input::InputError, CaptureBounds, Observation, RawObservation},
-    engine::{Analysis, Score},
+    engine::{Analysis, Candidate, Score},
 };
 use std::{
     collections::VecDeque,
@@ -106,10 +106,10 @@ impl Analyzer for Engine {
         depth: u32,
         fen: &str,
         cancelled: &AtomicBool,
-        progress: &mut dyn FnMut(u32, Option<Score>),
+        progress: &mut dyn FnMut(u32, Option<Score>, &[Candidate]),
     ) -> Result<Analysis, String> {
         self.fen = fen.into();
-        progress(depth, Some(Score::Centipawns(30)));
+        progress(depth, Some(Score::Centipawns(30)), &[]);
         if self.stop {
             cancelled.store(true, Ordering::Release);
         }
@@ -209,7 +209,7 @@ impl Analyzer for HistoryEngine {
         _: u32,
         fen: &str,
         _: &AtomicBool,
-        _: &mut dyn FnMut(u32, Option<Score>),
+        _: &mut dyn FnMut(u32, Option<Score>, &[Candidate]),
     ) -> Result<Analysis, String> {
         assert_eq!(fen, self.expected_input);
         self.analyzed += 1;

@@ -9,7 +9,7 @@ data="${XDG_DATA_HOME:-$HOME/.local/share}"
 mkdir -p -- "$data/hxegine" "$data/applications"
 base="$(cd -- "$data/hxegine" && pwd -P)"
 app="$base/app"
-desktop="$data/applications/io.github.otakuweber.hxegine.desktop"
+desktop="$data/applications/io.github.hirakov.hxegine.desktop"
 manifest=.hxegine-package-files
 marker=.hxegine-installed
 [[ ! -L "$app" && ! -L "$desktop" ]] || fail 'Installation paths must not be symbolic links.'
@@ -89,7 +89,7 @@ Exec="$exec_path"
 Icon=$icon_path
 Terminal=false
 Categories=Game;BoardGame;
-StartupWMClass=io.github.otakuweber.hxegine
+StartupWMClass=io.github.hirakov.hxegine
 X-HxEgine-Managed=true
 EOF
 if [ -d "$app" ]; then
