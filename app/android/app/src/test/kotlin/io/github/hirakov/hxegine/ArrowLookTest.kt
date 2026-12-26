@@ -89,7 +89,7 @@ class ArrowLookTest {
             val colors = candidateArrowColors(base)
             assertEquals(3, colors.size)
             assertEquals((base and 0x00FFFFFF) or 0xFF000000.toInt(), colors[0])
-            assertEquals(3, colors.toSet().size, "base $base produced duplicate colors")
+            assertEquals("base $base produced duplicate colors", 3, colors.toSet().size)
             for (first in 0 until colors.size) {
                 for (second in first + 1 until colors.size) {
                     val distance = distanceSq(colors[first], colors[second])
