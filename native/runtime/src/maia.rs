@@ -20,9 +20,9 @@ pub const MODEL_URL: &str =
     "https://github.com/OTAKUWeBer/ChessPilot/releases/download/maia2-model-v1/maia2-rapid.onnx";
 pub const MODEL_SHA256: &str = "07f9eb965fa4c07aa5311d55f4173efa30dca13daed721ac25d1e5f3c3c3d352";
 pub const MODEL_SIZE: u64 = 42_524_681;
-/// Ratings the slider offers; 1000 means "under 1100" and 2000 means "2000 and above".
-pub const MIN_RATING: u32 = 1000;
-pub const MAX_RATING: u32 = 2000;
+/// Configurable target Elo slider (maia's rating bands clamp at under 1100 / 2000+).
+pub const MIN_RATING: u32 = 400;
+pub const MAX_RATING: u32 = 2800;
 pub const DEFAULT_RATING: u32 = 1500;
 const PLANES: usize = 18 * 64;
 

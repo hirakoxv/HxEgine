@@ -1,10 +1,15 @@
+use hxegine_core::config::{Settings, TimeControl};
 use hxegine_runtime::{
-    engine::Score,
-    human::{after_our_move, in_opening, is_blunder, rating_label, value},
+    engine::{Candidate, Score},
+    human::{
+        after_our_move, in_opening, is_blunder, position_complexity, rating_label, sample_rated,
+        slippage_chance, think_seconds, value, HumanTracker,
+    },
     maia::{self, encode, legal_odds, mirror_move, rating_category, sample},
 };
 use serde_json::Value;
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 
 fn fixture() -> Vec<Value> {
     serde_json::from_str(include_str!("fixtures/maia2.json")).unwrap()
@@ -229,6 +234,8 @@ fn human_player_picks_varied_legal_moves_and_handles_game_over() {
         check_depth: 10,
         random: maia::Random::from_clock(),
         report: &mut report,
+        settings: &Settings::default(),
+        tracker: Arc::new(Mutex::new(HumanTracker::new(1100))),
     };
     let start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
     let mut seen = std::collections::BTreeSet::new();
@@ -291,4 +298,113 @@ fn only_real_openings_use_the_opening_rule() {
     assert!(!in_opening(
         "r1bqkb1r/pppp1ppp/2n2n2/4p3/4P3/2N2N2/PPPP1PPP/R1BQKB1R w KQkq - 4 6"
     ));
+}
+
+#[test]
+fn target_elo_ranges_and_complexity_timing_are_bounded() {
+    assert_eq!(rating_category(400), 0);
+    assert_eq!(rating_category(2800), 10);
+    let start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+    let quiet = position_complexity(start, 20, Some(Score::Centipawns(0)), &[]);
+    let sharp = position_complexity(
+        "r1bq1rk1/ppp2ppp/2np1n2/4p3/2B1P3/2NP1N2/PPP2PPP/R1BQ1RK1 w - - 0 7",
+        40,
+        Some(Score::Centipawns(10)),
+        &[
+            Candidate {
+                mv: "c1g5".into(),
+                score: Some(Score::Centipawns(10)),
+                probability: 40,
+            },
+            Candidate {
+                mv: "d1d2".into(),
+                score: Some(Score::Centipawns(-10)),
+                probability: 35,
+            },
+        ],
+    );
+    assert!(quiet > 0 && quiet <= 100);
+    assert!(sharp > quiet, "{sharp} vs {quiet}");
+    assert!(position_complexity(start, 0, Some(Score::Mate(1)), &[]) < sharp);
+
+    let mut settings = Settings {
+        humanize: true,
+        human_delay_min: 1.0,
+        human_delay_max: 5.0,
+        human_pause_chance: 0.0,
+        time_control: TimeControl::Blitz,
+        ..Settings::default()
+    };
+    let calm = think_seconds(&settings, 0, 0.0, 0.0, 1.0);
+    let hard = think_seconds(&settings, 100, 0.0, 0.0, 1.0);
+    assert!((1.0..=5.0).contains(&calm), "{calm}");
+    assert!(hard > calm && hard <= 8.0, "{hard}");
+    let pressured = think_seconds(&settings, 100, 1.0, 0.0, 1.0);
+    assert!(pressured < hard, "{pressured} vs {hard}");
+    settings.time_control = TimeControl::Bullet;
+    let bullet = think_seconds(&settings, 100, 0.0, 0.0, 1.0);
+    assert!(bullet <= TimeControl::Bullet.think_cap(), "{bullet}");
+    settings.humanize = false;
+    assert_eq!(think_seconds(&settings, 100, 0.0, 0.0, 0.0), 0.0);
+    settings.humanize = true;
+    settings.human_pause_chance = 1.0;
+    settings.time_control = TimeControl::Rapid;
+    let paused = think_seconds(&settings, 0, 0.0, 1.0, 0.0);
+    assert!(paused > calm, "{paused} vs {calm}");
+}
+
+#[test]
+fn rated_sampling_varies_moves_and_ipr_guard_pulls_performance_to_target() {
+    let odds = [
+        ("e2e4".to_string(), 0.55f32),
+        ("d2d4".to_string(), 0.30),
+        ("g1f3".to_string(), 0.10),
+        ("a2a3".to_string(), 0.05),
+    ];
+    // At a high rating slips are rare, at a low rating second choices appear.
+    assert!(slippage_chance(2400.0, 20) < slippage_chance(1200.0, 20));
+    assert!(slippage_chance(1500.0, 90) > slippage_chance(1500.0, 5));
+    let low: Vec<_> = (0..40)
+        .map(|i| sample_rated(&odds, 900.0, 70, i as f64 / 40.0, 0.0))
+        .collect();
+    let high: Vec<_> = (0..40)
+        .map(|i| sample_rated(&odds, 2600.0, 20, i as f64 / 40.0, 0.99))
+        .collect();
+    let plain: Vec<_> = (0..40).map(|i| sample(&odds, i as f64 / 40.0)).collect();
+    // Below the slip threshold rated sampling follows Maia's odds exactly.
+    assert_eq!(high, plain);
+    assert!(low.iter().zip(&plain).any(|(a, b)| a != b));
+    assert!(low.iter().all(|&i| i < odds.len()));
+
+    let settings = Settings {
+        humanize: true,
+        human_delay_min: 0.5,
+        human_delay_max: 1.0,
+        ..Settings::default()
+    };
+    let mut tracker = HumanTracker::new(1200);
+    // Several perfect moves raise the measured performance well above the target.
+    for _ in 0..6 {
+        tracker.record_move(1200, 20, 20, 0, 30, &settings);
+    }
+    assert!(
+        tracker.estimated_ipr() > 2000.0,
+        "{}",
+        tracker.estimated_ipr()
+    );
+    let guarded = tracker.effective_elo(1200, true, 0);
+    let raw = tracker.effective_elo(1200, false, 0);
+    assert!(guarded < raw - 100.0, "{guarded} vs {raw}");
+    // A streak guard lowers the rating further once the streak reaches its limit.
+    let streaked = tracker.effective_elo(1200, true, 3);
+    assert!(streaked < guarded, "{streaked} vs {guarded}");
+    assert!(tracker.think_seconds > 0.0);
+    assert!((0.0..=1.0).contains(&tracker.accuracy()));
+    // Blunders are counted and reset the perfect streak.
+    tracker.record_move(1200, 100, -300, 3, 90, &settings);
+    assert_eq!(tracker.blunders, 1);
+    assert_eq!(tracker.strong_streak, 0);
+    let _ = value(Some(Score::Mate(1)));
+    let _ = after_our_move(Some(Score::Mate(0)));
+    let _ = is_blunder(0, -500);
 }

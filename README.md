@@ -11,13 +11,13 @@ for the one-time engine/model download and optional update checks.
 
 - Local ONNX board detection from screen capture; no board images leave the device
 - Stockfish engine with configurable depth and screenshot delay
-- Maia-2 human mode with rating from Under 1100 to 2000+
+- Maia-2 human mode with target rating from 400 to 2800 in 100-point steps (labels keep Under 1100 / 2000+)
 - Auto play, castling rights, drag or click move input
 - Live move arrows with percentages on Android, including while Auto analyzes your turn, drawn over the board without blocking input
 - Arrow customization on Android: one to three candidates in distinct colors, custom primary color, thickness, opacity and solid, dashed or outline lines
 - Arrow style and human-like play controls also available inside the Android floating panel
 - Manual board calibration fallback in Diagnostics: board rectangle, fallback color, and corrected FEN when automatic detection or piece reading fails
-- Human-like play: randomized think delay, occasional longer pauses, and varied pointer/touch trajectories over either engine
+- Human-like play: complexity-aware randomized think delay, occasional longer pauses, time-control timing profiles, varied pointer/touch trajectories, optional performance/IPR and strong-move streak guards, and session rest breaks
 - Global shortcuts on desktop and a floating control bubble on Android
 - Windows, Linux, macOS and Android builds
 
@@ -63,9 +63,16 @@ style, thickness, opacity and color (presets or a custom hex value). The same
 floating panel by tapping their summary rows. When multiple candidates are
 shown, the first arrow keeps your chosen color while the second and third use
 contrasting fixed colors (with matching percentage-label borders) so each
-percentage is easy to attribute. **Human-like play** adds a randomized think
-delay, an occasional longer pause and variable pointer/touch timing and
-trajectories on top of either engine.
+percentage is easy to attribute. **Human-like play** adds a complexity-aware randomized think
+delay, an occasional longer pause, Bullet/Blitz/Rapid/Classical timing profiles
+and variable pointer/touch timing and trajectories on top of either engine.
+Its **Performance guard (IPR)** keeps measured move quality near the chosen Maia
+target Elo, the **strong-move streak guard** loosens play after a run of best
+moves, and the optional **session rest** settings take a short break after a
+chosen number of finished games. Maia's target rating slider covers 400 to 2800;
+the displayed label still clamps to Under 1100 and 2000+ at Maia's outer rating
+bands. These controls reduce machine-like timing and move-choice signals, but
+cannot guarantee bypassing any chess site's anti-cheat system.
 
 If automatic detection picks the wrong board area, or piece reading fails, open
 **Diagnostics / logs** in the help menu and expand **Manual calibration**. Enter

@@ -112,11 +112,11 @@ dependencies = [
 
 [[package]]
 name = "hxegine-core"
-version = "3.5.1"
+version = "3.6.0"
 
 [[package]]
 name = "hxegine-runtime"
-version = "3.5.1"
+version = "3.6.0"
 dependencies = [
  "hxegine-core",
  "jni",

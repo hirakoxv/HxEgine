@@ -80,6 +80,8 @@ impl Engine {
                 depth: 15,
                 stopped: false,
                 candidates: Vec::new(),
+                complexity: 0,
+                clock_pressure: 0,
             }),
             fen: String::new(),
             stop: false,
@@ -1416,6 +1418,8 @@ fn no_legal_move_and_capture_failure_never_send_input() {
         depth: 15,
         stopped: false,
         candidates: Vec::new(),
+        complexity: 0,
+        clock_pressure: 0,
     });
     let result = controller::play(
         &mut source,

@@ -50,6 +50,31 @@ internal fun humanFractionAt(progress: Int): Double = progress.coerceIn(0, 20) /
 internal fun humanFractionProgress(value: Double): Int =
     (value.coerceIn(0.0, 1.0) * 20.0).roundToInt().coerceIn(0, 20)
 
+internal fun streakGuardAt(progress: Int): Int = progress.coerceIn(0, 20)
+
+internal fun restGamesAt(progress: Int): Int = progress.coerceIn(0, 50)
+
+internal fun restSecondsAt(progress: Int): Double = progress.coerceIn(0, 24) * 5.0
+
+internal fun restSecondsProgress(seconds: Double): Int {
+    if (!seconds.isFinite()) return 0
+    return (seconds / 5.0).roundToInt().coerceIn(0, 24)
+}
+
+internal fun timeControlLabel(value: String): String = when (value) {
+    "bullet" -> "Bullet"
+    "rapid" -> "Rapid"
+    "classical" -> "Classical"
+    else -> "Blitz"
+}
+
+internal fun timeControlShort(value: String): String = when (value) {
+    "bullet" -> "Bul"
+    "rapid" -> "Rapid"
+    "classical" -> "Class"
+    else -> "Blitz"
+}
+
 /** Keeps the think-delay pair ordered when either slider crosses the other. */
 internal fun humanDelayPair(changedMin: Boolean, value: Double, other: Double): Pair<Double, Double> {
     val changed = value.coerceIn(0.0, 15.0)
@@ -85,6 +110,7 @@ class PhoneOverlay(private val service: AccessibilityService) {
     private val stopIcon by lazy {service.getDrawable(R.drawable.ic_overlay_stop)}
     private var arrowSectionExpanded = preferences.getBoolean("arrow_section", false)
     private var humanSectionExpanded = preferences.getBoolean("human_section", false)
+    private var sessionSectionExpanded = preferences.getBoolean("session_section", false)
     private var identity: TextView? = null
     private var side: Button? = null
     private var title: TextView? = null
@@ -111,6 +137,10 @@ class PhoneOverlay(private val service: AccessibilityService) {
     private var humanBody: LinearLayout? = null
     private var humanToggle: Button? = null
     private var humanDetails: LinearLayout? = null
+    private var sessionHeader: LinearLayout? = null
+    private var sessionSummary: TextView? = null
+    private var sessionIndicator: TextView? = null
+    private var sessionBody: LinearLayout? = null
     private var humanDelayMinBar: SeekBar? = null
     private var humanDelayMaxBar: SeekBar? = null
     private var humanDelayMinValue: TextView? = null
@@ -119,6 +149,14 @@ class PhoneOverlay(private val service: AccessibilityService) {
     private var humanPauseValue: TextView? = null
     private var humanVariationBar: SeekBar? = null
     private var humanVariationValue: TextView? = null
+    private var humanGuardToggle: Button? = null
+    private var humanTimeButtons: List<Pair<String, Button>> = emptyList()
+    private var humanStreakBar: SeekBar? = null
+    private var humanStreakValue: TextView? = null
+    private var humanRestGamesBar: SeekBar? = null
+    private var humanRestGamesValue: TextView? = null
+    private var humanRestSecondsBar: SeekBar? = null
+    private var humanRestSecondsValue: TextView? = null
     private val arrowPresets = listOf(
         Triple("#c94a40", "Brick", 0xFFC94A40.toInt()),
         Triple("#f0a39a", "Rose", 0xFFF0A39A.toInt()),
@@ -359,8 +397,12 @@ class PhoneOverlay(private val service: AccessibilityService) {
         arrowStyleButtons=emptyList();arrowColorSwatches=emptyList();arrowThicknessBar=null;arrowThicknessValue=null
         arrowOpacityBar=null;arrowOpacityValue=null;arrowColorValue=null;humanHeader=null;humanSummary=null
         humanIndicator=null;humanBody=null;humanToggle=null;humanDetails=null;humanDelayMinBar=null
+        sessionHeader=null;sessionSummary=null;sessionIndicator=null;sessionBody=null
         humanDelayMaxBar=null;humanDelayMinValue=null;humanDelayMaxValue=null;humanPauseBar=null
-        humanPauseValue=null;humanVariationBar=null;humanVariationValue=null
+        humanPauseValue=null;humanVariationBar=null;humanVariationValue=null;humanGuardToggle=null
+        humanTimeButtons=emptyList();humanStreakBar=null;humanStreakValue=null
+        humanRestGamesBar=null;humanRestGamesValue=null;humanRestSecondsBar=null
+        humanRestSecondsValue=null
         (root.background as GradientDrawable).cornerRadius=dp(if(expanded)16 else 24).toFloat()
         if (expanded) renderPanel() else renderBubble()
         update(state)
@@ -630,8 +672,82 @@ class PhoneOverlay(private val service: AccessibilityService) {
         }
         humanToggle=toggle
         body.addView(toggle,LinearLayout.LayoutParams(-1,dp(40)))
+        val (sessionRow,sessionSummaryView,sessionIndicatorView)=sectionHeader("Session realism") {
+            sessionSectionExpanded=!sessionSectionExpanded
+            preferences.edit().putBoolean("session_section",sessionSectionExpanded).apply()
+            sessionBody?.visibility=if(sessionSectionExpanded) View.VISIBLE else View.GONE
+            sessionIndicator?.text=if(sessionSectionExpanded) "▾" else "▸"
+            layoutPending=true
+            windows.updateViewLayout(root,params)
+            root.post { dock() }
+        }
+        sessionHeader=sessionRow;sessionSummary=sessionSummaryView;sessionIndicator=sessionIndicatorView
+        body.addView(sessionRow,LinearLayout.LayoutParams(-1,dp(40)))
+        val session=LinearLayout(service).apply {
+            orientation=LinearLayout.VERTICAL
+            setPadding(0,0,0,dp(4))
+        }
+        sessionBody=session
+        body.addView(session,LinearLayout.LayoutParams(-1,-2))
+
         val details=LinearLayout(service).apply { orientation=LinearLayout.VERTICAL }
         humanDetails=details
+
+        val guard=compactButton("Elo guard: On","Toggle performance guard") {
+            command("configure",JSONObject().put("elo_guard",!state.optBoolean("elo_guard",true)))
+            layoutPending=true
+            root.post { dock() }
+        }.apply {
+            textSize=12f
+            minimumHeight=dp(36)
+        }
+        humanGuardToggle=guard
+        session.addView(guard,LinearLayout.LayoutParams(-1,dp(36)).apply { topMargin=dp(4) })
+
+        val timeRow=LinearLayout(service).apply { orientation=LinearLayout.HORIZONTAL }
+        val timeButtons=ArrayList<Pair<String,Button>>()
+        for((index,option) in listOf("bullet","blitz","rapid","classical").withIndex()) {
+            val control=compactButton(timeControlShort(option),"Time control ${timeControlLabel(option)}") {
+                command("configure",JSONObject().put("time_control",option))
+            }.apply {
+                textSize=10.5f
+                minimumHeight=dp(32)
+                setPadding(0,0,0,0)
+            }
+            timeButtons.add(option to control)
+            val params=LinearLayout.LayoutParams(0,dp(32),1f)
+            if(index>0) params.marginStart=dp(3)
+            timeRow.addView(control,params)
+        }
+        humanTimeButtons=timeButtons
+        session.addView(timeRow,LinearLayout.LayoutParams(-1,dp(32)).apply { topMargin=dp(4) })
+
+        val (streakRow,streakValue)=settingRow("Strong-move streak guard")
+        humanStreakValue=streakValue
+        session.addView(streakRow,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(4) })
+        val streakBar=slider(20,"Streak guard moves") { progress ->
+            command("configure",JSONObject().put("streak_guard",streakGuardAt(progress)))
+        }
+        humanStreakBar=streakBar
+        session.addView(streakBar,LinearLayout.LayoutParams(-1,dp(30)))
+
+        val (restGamesRow,restGamesValue)=settingRow("Take a break after games")
+        humanRestGamesValue=restGamesValue
+        session.addView(restGamesRow,LinearLayout.LayoutParams(-1,-2))
+        val restGamesBar=slider(50,"Break after games") { progress ->
+            command("configure",JSONObject().put("rest_after_games",restGamesAt(progress)))
+        }
+        humanRestGamesBar=restGamesBar
+        session.addView(restGamesBar,LinearLayout.LayoutParams(-1,dp(30)))
+
+        val (restSecondsRow,restSecondsValue)=settingRow("Break length")
+        humanRestSecondsValue=restSecondsValue
+        session.addView(restSecondsRow,LinearLayout.LayoutParams(-1,-2))
+        val restSecondsBar=slider(24,"Break length seconds") { progress ->
+            command("configure",JSONObject().put("rest_seconds",restSecondsAt(progress)))
+        }
+        humanRestSecondsBar=restSecondsBar
+        session.addView(restSecondsBar,LinearLayout.LayoutParams(-1,dp(30)))
 
         val (minDelayRow,minDelayValue)=settingRow("Min delay")
         humanDelayMinValue=minDelayValue
@@ -831,6 +947,11 @@ class PhoneOverlay(private val service: AccessibilityService) {
         val delayMax=state.optDouble("human_delay_max",3.0).let { if(it.isFinite()) it else 3.0 }
         val pause=state.optDouble("human_pause_chance",0.2).let { if(it.isFinite()) it else 0.2 }
         val variation=state.optDouble("human_variation",0.5).let { if(it.isFinite()) it else 0.5 }
+        val guard=state.optBoolean("elo_guard",true)
+        val timeControl=timeControlLabel(state.optString("time_control","blitz"))
+        val streakGuard=state.optInt("streak_guard",6).coerceIn(0,20)
+        val restGames=state.optInt("rest_after_games",0).coerceIn(0,50)
+        val restSeconds=state.optDouble("rest_seconds",30.0).let { if(it.isFinite()) it.coerceIn(0.0,120.0) else 30.0 }
         humanSummary?.text=if(humanize) {
             "${fixed1(delayMin)}–${fixed1(delayMax)} s · ${(pause*100).roundToInt()}% pause · ${(variation*100).roundToInt()}% variation"
         } else "Off"
@@ -839,6 +960,51 @@ class PhoneOverlay(private val service: AccessibilityService) {
             text=if(humanize) "Human-like timing: On" else "Human-like timing: Off"
             isActivated=humanize
             contentDescription=if(humanize) "Turn human-like timing off" else "Turn human-like timing on"
+        }
+        humanGuardToggle?.apply {
+            text=if(guard) "Elo guard: On" else "Elo guard: Off"
+            isActivated=guard
+            contentDescription=if(guard) "Turn performance guard off" else "Turn performance guard on"
+        }
+        humanTimeButtons.forEach { (value,control) ->
+            val selected=value==state.optString("time_control","blitz")
+            control.isActivated=selected
+            control.isSelected=selected
+            control.contentDescription="${timeControlLabel(value)} time control${if(selected) ", selected" else ""}"
+        }
+        humanStreakValue?.text=if(streakGuard==0) "Off" else "$streakGuard moves"
+        humanStreakBar?.let {
+            val progress=streakGuard.coerceIn(0,20)
+            if(it.progress!=progress) it.progress=progress
+            it.contentDescription="Strong-move streak guard ${if(streakGuard==0) "off" else "$streakGuard moves"}"
+        }
+        humanRestGamesValue?.text=if(restGames==0) "Off" else "$restGames games"
+        humanRestGamesBar?.let {
+            val progress=restGames.coerceIn(0,50)
+            if(it.progress!=progress) it.progress=progress
+            it.contentDescription="Take a break after ${if(restGames==0) "never" else "$restGames games"}"
+        }
+        humanRestSecondsValue?.text="${restSeconds.toInt()} s"
+        humanRestSecondsBar?.let {
+            val progress=restSecondsProgress(restSeconds)
+            if(it.progress!=progress) it.progress=progress
+            it.contentDescription="Break length ${restSeconds.toInt()} seconds"
+        }
+        val sessionText=buildString {
+            append(timeControl)
+            append(" · guard ");append(if(guard) "on" else "off")
+            append(" · streak ");append(if(streakGuard==0) "off" else streakGuard.toString())
+            append(" · rest ");append(if(restGames==0) "off" else "${restGames}g/${restSeconds.toInt()}s")
+        }
+        sessionSummary?.text=sessionText
+        sessionHeader?.contentDescription="Session realism settings, ${if(sessionSectionExpanded) "expanded" else "collapsed"}. $sessionText"
+        sessionIndicator?.text=if(sessionSectionExpanded) "▾" else "▸"
+        sessionBody?.let {
+            val visibility=if(sessionSectionExpanded) View.VISIBLE else View.GONE
+            if(it.visibility!=visibility) {
+                it.visibility=visibility
+                root.requestLayout()
+            }
         }
         val showDetails=humanize
         humanDetails?.let {

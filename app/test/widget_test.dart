@@ -838,6 +838,12 @@ void main() {
     expect(controller.humanSetups, 1);
     expect(find.text('Maia rating:'), findsOneWidget);
     expect(find.text('Plays like: 1500'), findsOneWidget);
+    final ratingSlider = tester.widget<Slider>(
+      find.byKey(const Key('rating-slider')),
+    );
+    expect(ratingSlider.min, 400);
+    expect(ratingSlider.max, 2800);
+    expect(ratingSlider.divisions, 24);
     expect(find.textContaining('Preparing Maia'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await tester.pump();
@@ -1002,6 +1008,49 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.state!['human_variation'], 0.75);
     expect(find.text('1.5–4.0 s · 35% pause · 75% variation'), findsOneWidget);
+
+    await reveal(find.byKey(const Key('elo-guard-toggle')));
+    await tester.tap(find.byKey(const Key('elo-guard-toggle')));
+    await tester.pumpAndSettle();
+    expect(controller.state!['elo_guard'], false);
+
+    await reveal(find.byKey(const Key('time-control-select')));
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const Key('time-control-select')),
+        matching: find.text('Rapid'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(controller.state!['time_control'], 'rapid');
+
+    await reveal(find.byKey(const Key('streak-guard')));
+    tester.widget<Slider>(find.byKey(const Key('streak-guard'))).onChanged!(4);
+    await tester.pumpAndSettle();
+    expect(controller.state!['streak_guard'], 4);
+
+    await reveal(find.byKey(const Key('rest-after-games')));
+    tester.widget<Slider>(find.byKey(const Key('rest-after-games'))).onChanged!(
+      3,
+    );
+    await tester.pumpAndSettle();
+    expect(controller.state!['rest_after_games'], 3);
+
+    await reveal(find.byKey(const Key('rest-seconds')));
+    tester.widget<Slider>(find.byKey(const Key('rest-seconds'))).onChanged!(45);
+    await tester.pumpAndSettle();
+    expect(controller.state!['rest_seconds'], 45);
+
+    controller.state!['performance'] = {
+      'moves': 4,
+      'accuracy': 88.5,
+      'ipr': 1800,
+      'effective_elo': 1500,
+    };
+    controller.notifyListeners();
+    await tester.pump();
+    await reveal(find.byKey(const Key('human-performance')));
+    expect(find.textContaining('IPR 1800'), findsOneWidget);
 
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());

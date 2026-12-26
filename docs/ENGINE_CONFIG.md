@@ -18,7 +18,9 @@ Hash is megabytes, not total application memory. Choose threads for the device's
 
 ## Maia and these settings
 
-For play that feels human, choose **Maia** in the app rather than lowering Stockfish's `Skill Level` or `UCI_Elo`: Maia predicts the moves real players at a chosen rating make. These settings still apply in Maia mode, because Stockfish supplies the legal moves and the quick blunder check (depth 12 on desktop, 10 on Android). The app's **Human-like play** toggle is separate from Maia: it adds randomized think delay, occasional pauses and varied pointer/touch trajectories on top of either engine, without changing which legal move is chosen.
+For play that feels human, choose **Maia** in the app rather than lowering Stockfish's `Skill Level` or `UCI_Elo`: Maia predicts the moves real players at a chosen rating make. These settings still apply in Maia mode, because Stockfish supplies the legal moves and the quick blunder check (depth 12 on desktop, 10 on Android). The target Elo can be set from 400 to 2800 in steps of 100; Maia's rating bands clamp at Under 1100 and 2000+ at the outer ends.
+
+The app's **Human-like play** toggle is separate from Maia: it adds complexity-aware randomized think delay, occasional pauses, time-control timing profiles and varied pointer/touch trajectories on top of either engine. On Maia it can also vary move choice slightly within plausible options: the **Performance guard (IPR)** uses measured average centipawn loss to pull the effective rating toward the target, and the **strong-move streak guard** lowers it after a configured run of strong moves. A Stockfish blunder check still rejects large losses. Session rest settings can pause before a move after a configured number of finished games. All of these are timing/play-style controls, not a guarantee against site anti-cheat detection.
 
 ## Optional settings
 

@@ -29,6 +29,15 @@ pub const DEFAULT_HUMAN_DELAY_MIN: f64 = 0.8;
 pub const DEFAULT_HUMAN_DELAY_MAX: f64 = 3.0;
 pub const DEFAULT_HUMAN_PAUSE_CHANCE: f64 = 0.2;
 pub const DEFAULT_HUMAN_VARIATION: f64 = 0.5;
+pub const DEFAULT_ELO_GUARD: bool = true;
+pub const MIN_STREAK_GUARD: u32 = 0;
+pub const MAX_STREAK_GUARD: u32 = 20;
+pub const DEFAULT_STREAK_GUARD: u32 = 6;
+pub const MIN_REST_GAMES: u32 = 0;
+pub const MAX_REST_GAMES: u32 = 50;
+pub const DEFAULT_REST_GAMES: u32 = 0;
+pub const MAX_REST_SECONDS: f64 = 120.0;
+pub const DEFAULT_REST_SECONDS: f64 = 30.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum MoveMode {
@@ -43,6 +52,62 @@ pub enum ArrowStyle {
     Solid,
     Dashed,
     Outline,
+}
+
+/// Time-control profiles scale and cap human think delays and pace the session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TimeControl {
+    Bullet,
+    #[default]
+    Blitz,
+    Rapid,
+    Classical,
+}
+impl TimeControl {
+    pub fn parse(value: &str) -> Result<Self, String> {
+        match value {
+            "bullet" => Ok(Self::Bullet),
+            "blitz" => Ok(Self::Blitz),
+            "rapid" => Ok(Self::Rapid),
+            "classical" => Ok(Self::Classical),
+            _ => Err("Expected bullet, blitz, rapid or classical time control".into()),
+        }
+    }
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Bullet => "bullet",
+            Self::Blitz => "blitz",
+            Self::Rapid => "rapid",
+            Self::Classical => "classical",
+        }
+    }
+    /// Multiplier applied to the user's think delay range.
+    pub fn think_scale(self) -> f64 {
+        match self {
+            Self::Bullet => 0.35,
+            Self::Blitz => 1.0,
+            Self::Rapid => 1.4,
+            Self::Classical => 2.0,
+        }
+    }
+    /// Hard cap in seconds so a long configured delay cannot stall fast formats.
+    pub fn think_cap(self) -> f64 {
+        match self {
+            Self::Bullet => 2.5,
+            Self::Blitz => 8.0,
+            Self::Rapid => 12.0,
+            Self::Classical => MAX_HUMAN_DELAY,
+        }
+    }
+    /// Nominal seconds available for our thinking in a typical game (for clock pressure).
+    pub fn think_budget(self) -> f64 {
+        match self {
+            Self::Bullet => 45.0,
+            Self::Blitz => 135.0,
+            Self::Rapid => 450.0,
+            Self::Classical => 1350.0,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -67,6 +132,15 @@ pub struct Settings {
     pub human_delay_max: f64,
     pub human_pause_chance: f64,
     pub human_variation: f64,
+    /// Keeps performance near the configured target Elo instead of only changing timing.
+    pub elo_guard: bool,
+    /// Bullet/blitz/rapid/classical timing profile.
+    pub time_control: TimeControl,
+    /// After this many strong moves in a row, loosen move choice. 0 disables.
+    pub streak_guard: u32,
+    /// Take a short break after this many completed games. 0 disables.
+    pub rest_after_games: u32,
+    pub rest_seconds: f64,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -89,6 +163,11 @@ impl Default for Settings {
             human_delay_max: DEFAULT_HUMAN_DELAY_MAX,
             human_pause_chance: DEFAULT_HUMAN_PAUSE_CHANCE,
             human_variation: DEFAULT_HUMAN_VARIATION,
+            elo_guard: DEFAULT_ELO_GUARD,
+            time_control: TimeControl::Blitz,
+            streak_guard: DEFAULT_STREAK_GUARD,
+            rest_after_games: DEFAULT_REST_GAMES,
+            rest_seconds: DEFAULT_REST_SECONDS,
         }
     }
 }

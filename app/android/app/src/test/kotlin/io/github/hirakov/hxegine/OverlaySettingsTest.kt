@@ -52,4 +52,29 @@ class OverlaySettingsTest {
         assertEquals(15.0 to 15.0, humanDelayPair(true, 99.0, 3.0))
         assertEquals(0.0 to 0.0, humanDelayPair(false, -5.0, 2.0))
     }
+
+    @Test
+    fun guardAndBreakSlidersClampToSupportedRounds() {
+        assertEquals(0, streakGuardAt(-3))
+        assertEquals(20, streakGuardAt(99))
+        assertEquals(0, restGamesAt(-1))
+        assertEquals(50, restGamesAt(80))
+        assertEquals(0.0, restSecondsAt(0), 0.0)
+        assertEquals(45.0, restSecondsAt(9), 0.0)
+        assertEquals(120.0, restSecondsAt(30), 0.0)
+        assertEquals(9, restSecondsProgress(45.0))
+        assertEquals(24, restSecondsProgress(500.0))
+        assertEquals(0, restSecondsProgress(Double.NaN))
+    }
+
+    @Test
+    fun timeControlLabelsCoverAllProfiles() {
+        assertEquals("Bullet", timeControlLabel("bullet"))
+        assertEquals("Blitz", timeControlLabel("blitz"))
+        assertEquals("Rapid", timeControlLabel("rapid"))
+        assertEquals("Classical", timeControlLabel("classical"))
+        assertEquals("Blitz", timeControlLabel("unknown"))
+        assertEquals("Bul", timeControlShort("bullet"))
+        assertEquals("Class", timeControlShort("classical"))
+    }
 }

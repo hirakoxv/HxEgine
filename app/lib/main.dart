@@ -249,6 +249,31 @@ class _PilotControlsState extends State<PilotControls> {
       ((controller.state?['human_variation'] as num?)?.toDouble() ?? 0.5)
           .clamp(0.0, 1.0)
           .toDouble();
+  bool get eloGuard => controller.state?['elo_guard'] != false;
+  String get timeControl {
+    final value = controller.state?['time_control'];
+    return const {'bullet', 'blitz', 'rapid', 'classical'}.contains(value)
+        ? value as String
+        : 'blitz';
+  }
+
+  int get streakGuard =>
+      ((controller.state?['streak_guard'] as num?)?.toInt() ?? 6)
+          .clamp(0, 20)
+          .toInt();
+  int get restAfterGames =>
+      ((controller.state?['rest_after_games'] as num?)?.toInt() ?? 0)
+          .clamp(0, 50)
+          .toInt();
+  double get restSeconds =>
+      ((controller.state?['rest_seconds'] as num?)?.toDouble() ?? 30.0)
+          .clamp(0.0, 120.0)
+          .toDouble();
+  Map<String, dynamic>? get performance {
+    final value = controller.state?['performance'];
+    return value is Map ? Map<String, dynamic>.from(value) : null;
+  }
+
   bool get canPlay =>
       color != null &&
       controller.state!['game_result'] == null &&
@@ -855,10 +880,11 @@ class _PilotControlsState extends State<PilotControls> {
         height: controller.isAndroid ? 44 : 30,
         child: maia
             ? Slider(
+                key: const Key('rating-slider'),
                 padding: const EdgeInsets.symmetric(horizontal: 8),
-                min: 1000,
-                max: 2000,
-                divisions: 10,
+                min: 400,
+                max: 2800,
+                divisions: 24,
                 value: rating.toDouble(),
                 semanticFormatterCallback: (value) =>
                     'Rating ${_ratingLabel(value.round())}',
@@ -1497,6 +1523,157 @@ class _PilotControlsState extends State<PilotControls> {
           }),
         ),
       ],
+      Tooltip(
+        message: 'Keep move quality near the chosen target Elo instead of drifting above it',
+        child: _checkbox(
+          'Performance guard (IPR)',
+          eloGuard,
+          (value) => controller.configure({'elo_guard': value}),
+          key: const Key('elo-guard-toggle'),
+        ),
+      ),
+      const SizedBox(height: 4),
+      const Text(
+        'Time control',
+        style: TextStyle(fontSize: 13, color: HxPalette.textSecondary),
+      ),
+      const SizedBox(height: 4),
+      SegmentedButton<String>(
+        key: const Key('time-control-select'),
+        showSelectedIcon: false,
+        style: SegmentedButton.styleFrom(
+          minimumSize: const Size(0, 36),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+        ),
+        segments: const [
+          ButtonSegment(
+            value: 'bullet',
+            label: FittedBox(child: Text('Bullet')),
+          ),
+          ButtonSegment(
+            value: 'blitz',
+            label: FittedBox(child: Text('Blitz')),
+          ),
+          ButtonSegment(
+            value: 'rapid',
+            label: FittedBox(child: Text('Rapid')),
+          ),
+          ButtonSegment(
+            value: 'classical',
+            label: FittedBox(child: Text('Classical')),
+          ),
+        ],
+        selected: {timeControl},
+        onSelectionChanged: (value) =>
+            controller.configure({'time_control': value.single}),
+      ),
+      const SizedBox(height: 8),
+      Row(
+        children: [
+          const Expanded(
+            child: Text(
+              'Strong-move streak guard',
+              style: TextStyle(fontSize: 13, color: HxPalette.textSecondary),
+            ),
+          ),
+          Text(
+            streakGuard == 0 ? 'Off' : '$streakGuard moves',
+            style: const TextStyle(
+              fontSize: 12,
+              color: HxPalette.textSecondary,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
+      Slider(
+        key: const Key('streak-guard'),
+        min: 0,
+        max: 20,
+        divisions: 20,
+        value: streakGuard.toDouble(),
+        label: streakGuard == 0 ? 'Off' : '$streakGuard',
+        semanticFormatterCallback: (value) =>
+            'Streak guard ${value.round() == 0 ? 'off' : '${value.round()} moves'}',
+        onChanged: (value) =>
+            controller.configure({'streak_guard': value.round()}),
+      ),
+      Row(
+        children: [
+          const Expanded(
+            child: Text(
+              'Take a break after games',
+              style: TextStyle(fontSize: 13, color: HxPalette.textSecondary),
+            ),
+          ),
+          Text(
+            restAfterGames == 0 ? 'Off' : '$restAfterGames games',
+            style: const TextStyle(
+              fontSize: 12,
+              color: HxPalette.textSecondary,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
+      Slider(
+        key: const Key('rest-after-games'),
+        min: 0,
+        max: 50,
+        divisions: 50,
+        value: restAfterGames.toDouble(),
+        label: restAfterGames == 0 ? 'Off' : '$restAfterGames',
+        semanticFormatterCallback: (value) =>
+            'Rest after ${value.round() == 0 ? 'never' : '${value.round()} games'}',
+        onChanged: (value) =>
+            controller.configure({'rest_after_games': value.round()}),
+      ),
+      Row(
+        children: [
+          const Expanded(
+            child: Text(
+              'Break length',
+              style: TextStyle(fontSize: 13, color: HxPalette.textSecondary),
+            ),
+          ),
+          Text(
+            '${restSeconds.round()} s',
+            style: const TextStyle(
+              fontSize: 12,
+              color: HxPalette.textSecondary,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
+      Slider(
+        key: const Key('rest-seconds'),
+        min: 0,
+        max: 120,
+        divisions: 24,
+        value: restSeconds,
+        label: '${restSeconds.round()} s',
+        semanticFormatterCallback: (value) =>
+            'Break length ${value.round()} seconds',
+        onChanged: (value) =>
+            controller.configure({'rest_seconds': value.round().toDouble()}),
+      ),
+      if (performance != null &&
+          (performance!['moves'] as num? ?? 0).toInt() > 0) ...[
+        const SizedBox(height: 4),
+        Text(
+          'Performance · ${(performance!['accuracy'] as num? ?? 0).toStringAsFixed(1)}% accuracy'
+          ' · IPR ${(performance!['ipr'] as num? ?? 0).round()}'
+          ' · effective Elo ${(performance!['effective_elo'] as num? ?? 0).round()}',
+          key: const Key('human-performance'),
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            fontSize: 11.5,
+            color: HxPalette.textMuted,
+            fontFeatures: [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
     ],
   );
 
@@ -1717,13 +1894,13 @@ class _PilotControlsState extends State<PilotControls> {
                   const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
                       controller.configure(
                         maia
-                            ? {'rating': (rating + 100).clamp(1000, 2000)}
+                            ? {'rating': (rating + 100).clamp(400, 2800)}
                             : {'depth': (depth + 1).clamp(10, 30)},
                       ),
                   const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
                       controller.configure(
                         maia
-                            ? {'rating': (rating - 100).clamp(1000, 2000)}
+                            ? {'rating': (rating - 100).clamp(400, 2800)}
                             : {'depth': (depth - 1).clamp(10, 30)},
                       ),
                   const SingleActivator(LogicalKeyboardKey.keyP): () {

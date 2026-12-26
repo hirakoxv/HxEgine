@@ -335,20 +335,23 @@ fn fresh(captured_at: Instant) -> Result<(), PlayError> {
         Ok(())
     }
 }
-/// Randomized think delay before touching the board, plus an occasional longer pause.
+/// Complexity-aware think delay before touching the board, scaled by the time-control
+/// profile and by clock pressure, with the configured occasional longer pause.
 fn human_delay(
     input: &mut impl Automation,
     settings: &Settings,
+    analysis: &Analysis,
     cancelled: &AtomicBool,
 ) -> Result<(), InputError> {
-    if !settings.humanize {
+    let seconds = crate::human::think_seconds(
+        settings,
+        analysis.complexity,
+        f64::from(analysis.clock_pressure) / 100.0,
+        desktop::input::random_unit(),
+        desktop::input::random_unit(),
+    );
+    if seconds <= 0.0 {
         return Ok(());
-    }
-    let min = settings.human_delay_min.max(0.);
-    let max = settings.human_delay_max.max(min);
-    let mut seconds = min + (max - min) * desktop::input::random_unit();
-    if desktop::input::random_unit() < settings.human_pause_chance.clamp(0., 1.) {
-        seconds += 1.0 + desktop::input::random_unit() * 2.5;
     }
     input.wait(Duration::from_secs_f64(seconds), cancelled)
 }
@@ -745,6 +748,8 @@ pub fn play_position(
                     depth: 0,
                     stopped: false,
                     candidates: Vec::new(),
+                    complexity: 0,
+                    clock_pressure: 0,
                 },
                 confirmed_fen: None,
                 geometry: known.geometry,
@@ -911,7 +916,7 @@ pub fn play_position(
             .map_err(PlayError::Engine)?;
     if settings.humanize {
         progress(Progress::Status("Thinking like a human..."));
-        human_delay(input, settings, cancelled)?;
+        human_delay(input, settings, &analysis, cancelled)?;
     }
     progress(Progress::Status("Checking board before input..."));
     let current = observe(source, input, color, cancelled)?;

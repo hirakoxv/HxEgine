@@ -18,9 +18,9 @@ use hxegine_core::board::fen_to_list;
 use hxegine_core::{
     board::BoardGeometry,
     config::{
-        ArrowStyle, MoveMode, Settings, MAX_ARROW_COUNT, MAX_ARROW_OPACITY, MAX_ARROW_THICKNESS,
-        MAX_DEPTH, MAX_HUMAN_DELAY, MIN_ARROW_COUNT, MIN_ARROW_OPACITY, MIN_ARROW_THICKNESS,
-        MIN_DEPTH,
+        ArrowStyle, MoveMode, Settings, TimeControl, MAX_ARROW_COUNT, MAX_ARROW_OPACITY,
+        MAX_ARROW_THICKNESS, MAX_DEPTH, MAX_HUMAN_DELAY, MAX_REST_GAMES, MAX_REST_SECONDS,
+        MAX_STREAK_GUARD, MIN_ARROW_COUNT, MIN_ARROW_OPACITY, MIN_ARROW_THICKNESS, MIN_DEPTH,
     },
     fen::normalize_manual_fen,
     notation::Move,
@@ -301,6 +301,23 @@ enum LiveOutcome {
 const LIVE_INTERVAL: Duration = Duration::from_millis(650);
 #[cfg(target_os = "android")]
 const LIVE_DEPTH_CAP: u32 = 12;
+#[cfg(any(
+    windows,
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "android"
+))]
+fn wait_for_rest(cancelled: &AtomicBool, seconds: f64) -> bool {
+    let deadline = Instant::now() + std::time::Duration::from_secs_f64(seconds.max(0.0));
+    while Instant::now() < deadline {
+        if cancelled.load(Ordering::Acquire) {
+            return false;
+        }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        thread::sleep(remaining.min(std::time::Duration::from_millis(25)));
+    }
+    !cancelled.load(Ordering::Acquire)
+}
 #[cfg(target_os = "android")]
 fn live_sleep(cancel: &AtomicBool, duration: Duration) {
     let deadline = Instant::now() + duration;
@@ -343,6 +360,8 @@ struct State {
     human_missing: bool,
     human_path: Option<PathBuf>,
     think_started: Option<Instant>,
+    /// Completed games since the last forced session break.
+    games_since_break: u32,
 }
 impl Default for State {
     fn default() -> Self {
@@ -373,6 +392,7 @@ impl Default for State {
             human_missing: false,
             human_path: None,
             think_started: None,
+            games_since_break: 0,
         }
     }
 }
@@ -381,6 +401,7 @@ pub struct Session {
     engine: Mutex<Option<EngineService>>,
     vision: Mutex<Option<BoardReader<OnnxPredictor>>>,
     maia: Mutex<Option<crate::maia::MaiaModel>>,
+    human_tracker: Arc<Mutex<crate::human::HumanTracker>>,
     cancelled: AtomicBool,
     closed: AtomicBool,
     generation: AtomicU64,
@@ -394,6 +415,9 @@ impl Default for Session {
             engine: Mutex::new(None),
             vision: Mutex::new(None),
             maia: Mutex::new(None),
+            human_tracker: Arc::new(Mutex::new(crate::human::HumanTracker::new(
+                crate::maia::DEFAULT_RATING,
+            ))),
             cancelled: AtomicBool::new(false),
             closed: AtomicBool::new(false),
             generation: AtomicU64::new(0),
@@ -471,6 +495,9 @@ fn played(state: &mut State, outcome: MoveOutcome) -> Result<(), String> {
         };
         // A verified mate-in-one is checkmate; a negative mate score is still a future threat.
         if outcome.analysis.score == Some(Score::Mate(1)) {
+            if state.game_result.is_none() {
+                state.games_since_break = state.games_since_break.saturating_add(1);
+            }
             state.game_result = Some("checkmate");
             state.status = format!("Checkmate!\nMove played: {value}");
         }
@@ -486,6 +513,9 @@ fn played(state: &mut State, outcome: MoveOutcome) -> Result<(), String> {
     Ok(())
 }
 fn finish_game(state: &mut State, score: Option<Score>) {
+    if state.game_result.is_none() {
+        state.games_since_break = state.games_since_break.saturating_add(1);
+    }
     state.game_result = state.game_result.or(Some(match score {
         Some(Score::Mate(0 | 1)) => "checkmate",
         Some(Score::Centipawns(_)) => "stalemate",
@@ -520,6 +550,18 @@ fn move_failed(state: &mut State, error: &crate::controller::PlayError) {
 impl Session {
     pub fn snapshot(&self) -> Value {
         let s = lock(&self.state);
+        let tracker = lock(&self.human_tracker);
+        let performance = json!({
+            "moves": tracker.moves,
+            "accuracy": (tracker.accuracy() * 1000.0).round() / 10.0,
+            "blunders": tracker.blunders,
+            "ipr": tracker.estimated_ipr().round(),
+            "streak": tracker.strong_streak,
+            "effective_elo": tracker
+                .effective_elo(s.rating, s.settings.elo_guard, s.settings.streak_guard)
+                .round(),
+            "think_seconds": (tracker.think_seconds * 10.0).round() / 10.0,
+        });
         json!({"depth":s.settings.depth,"delay":s.settings.screenshot_delay,
             "mode":if s.settings.move_mode==MoveMode::Drag {"drag"} else {"click"},
             "kingside":s.settings.kingside,"queenside":s.settings.queenside,
@@ -547,6 +589,12 @@ impl Session {
             "human_delay_max":s.settings.human_delay_max,
             "human_pause_chance":s.settings.human_pause_chance,
             "human_variation":s.settings.human_variation,
+            "elo_guard":s.settings.elo_guard,
+            "time_control":s.settings.time_control.name(),
+            "streak_guard":s.settings.streak_guard,
+            "rest_after_games":s.settings.rest_after_games,
+            "rest_seconds":s.settings.rest_seconds,
+            "performance":performance,
             "live":s.live.as_ref().map(|live| live_json(live, s.settings.arrow_count as usize)),
             "analysis":s.analysis.as_ref().map(|a|json!({"best_move":a.best_move,"updated_fen":a.updated_fen,"depth":a.depth,"score":score(a.score),"stopped":a.stopped,"candidates":a.candidates.iter().take(MULTIPV).map(candidate_json).collect::<Vec<_>>()}))})
     }
@@ -589,7 +637,13 @@ impl Session {
                         .contains(n)
                         && n % 100 == 0
                 })
-                .ok_or("Rating must be 1000 to 2000 in steps of 100")? as u32;
+                .ok_or_else(|| {
+                    format!(
+                        "Rating must be {} to {} in steps of 100",
+                        crate::maia::MIN_RATING,
+                        crate::maia::MAX_RATING
+                    )
+                })? as u32;
         }
         if let Some(value) = args.get("depth") {
             settings.depth = value
@@ -735,6 +789,36 @@ impl Session {
                 .filter(|n| n.is_finite() && (0.0..=1.0).contains(n))
                 .ok_or("Human variation must be between 0 and 1")?;
         }
+        if let Some(value) = args.get("elo_guard") {
+            settings.elo_guard = value.as_bool().ok_or("Expected elo_guard boolean")?;
+        }
+        if let Some(value) = args.get("time_control") {
+            settings.time_control = TimeControl::parse(
+                value
+                    .as_str()
+                    .ok_or("Expected bullet, blitz, rapid or classical time control")?,
+            )?;
+        }
+        if let Some(value) = args.get("streak_guard") {
+            settings.streak_guard = value
+                .as_u64()
+                .filter(|n| (0..=u64::from(MAX_STREAK_GUARD)).contains(n))
+                .ok_or("Streak guard must be between 0 and 20 moves")?
+                as u32;
+        }
+        if let Some(value) = args.get("rest_after_games") {
+            settings.rest_after_games = value
+                .as_u64()
+                .filter(|n| (0..=u64::from(MAX_REST_GAMES)).contains(n))
+                .ok_or("Rest after games must be between 0 and 50")?
+                as u32;
+        }
+        if let Some(value) = args.get("rest_seconds") {
+            settings.rest_seconds = value
+                .as_f64()
+                .filter(|n| n.is_finite() && (0.0..=MAX_REST_SECONDS).contains(n))
+                .ok_or("Rest seconds must be between 0 and 120")?;
+        }
         #[cfg(target_os = "android")]
         let starts_over = args.get("color").is_some();
         if let Some(value) = args.get("color") {
@@ -782,9 +866,13 @@ impl Session {
             s.history_valid = false;
             s.confirmed_source = None;
         }
+        let reset_tracker = rating != s.rating || color != s.game.color_indicator;
         s.settings = settings;
         s.human = human;
         s.rating = rating;
+        if reset_tracker {
+            lock(&self.human_tracker).reset(rating);
+        }
         self.unload_unused_maia(&mut s);
         s.error = None;
         s.game.color_indicator = color;
@@ -1495,6 +1583,8 @@ impl Session {
                     score,
                     stopped: false,
                     candidates: Vec::new(),
+                    complexity: 0,
+                    clock_pressure: 0,
                 });
             }
             Progress::Live(live) => {
@@ -1599,6 +1689,29 @@ impl Session {
                             state.rating,
                         )
                     };
+                    let needs_break = {
+                        let state = lock(&session.state);
+                        let s = &state.settings;
+                        s.rest_after_games > 0
+                            && state.games_since_break >= s.rest_after_games
+                            && s.rest_seconds > 0.0
+                    };
+                    if needs_break {
+                        {
+                            let mut state = lock(&session.state);
+                            if session.generation.load(Ordering::Acquire) != id {
+                                return Ok(());
+                            }
+                            state.status = "Taking a short break...".into();
+                        }
+                        if !wait_for_rest(&session.cancelled, settings.rest_seconds) {
+                            return Ok(());
+                        }
+                        let mut state = lock(&session.state);
+                        if session.generation.load(Ordering::Acquire) == id {
+                            state.games_since_break = 0;
+                        }
+                    }
                     let mut vision = lock(&session.vision);
                     let (capture, mut input) = crate::desktop::open()?;
                     input.configure(&settings);
@@ -1642,6 +1755,8 @@ impl Session {
                             check_depth,
                             random: crate::maia::Random::from_clock(),
                             report: &mut report,
+                            settings: &settings,
+                            tracker: session.human_tracker.clone(),
                         };
                         crate::human::Player::Human(&mut human_player)
                     } else {
@@ -1791,6 +1906,8 @@ impl Session {
                             depth,
                             stopped: false,
                             candidates: Vec::new(),
+                            complexity: 0,
+                            clock_pressure: 0,
                         });
                     }
                 });
@@ -1922,6 +2039,8 @@ mod tests {
                         depth: 10,
                         stopped: false,
                         candidates: Vec::new(),
+                        complexity: 0,
+                        clock_pressure: 0,
                     });
                 }
                 played(
@@ -1934,6 +2053,8 @@ mod tests {
                             depth: 10,
                             stopped: false,
                             candidates: Vec::new(),
+                            complexity: 0,
+                            clock_pressure: 0,
                         },
                         confirmed_fen: confirmed.then(|| "k7/1Q6/2K5/8/8/8/8/8 b - - 1 1".into()),
                         geometry: hxegine_core::board::BoardGeometry::new(0., 0., 80.).unwrap(),
@@ -2155,6 +2276,8 @@ mod tests {
                     depth: 15,
                     stopped: false,
                     candidates: Vec::new(),
+                    complexity: 0,
+                    clock_pressure: 0,
                 }),
             )
             .unwrap();
@@ -2171,6 +2294,8 @@ mod tests {
                         depth: 15,
                         stopped: false,
                         candidates: Vec::new(),
+                        complexity: 0,
+                        clock_pressure: 0,
                     },
                     confirmed_fen: Some(fen.into()),
                     geometry: hxegine_core::board::BoardGeometry::new(0., 0., 80.).unwrap(),
@@ -2446,6 +2571,8 @@ mod tests {
                         depth: 8,
                         stopped: false,
                         candidates: Vec::new(),
+                        complexity: 0,
+                        clock_pressure: 0,
                     },
                     confirmed_fen: Some(
                         "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1".into(),
@@ -2479,5 +2606,84 @@ mod tests {
             .contains("Another session"));
         drop(owner);
         session.close();
+    }
+    #[test]
+    fn human_guard_and_session_settings_validate_and_report_performance() {
+        let session = Session::default();
+        let snapshot = session.snapshot();
+        assert_eq!(snapshot["rating"], 1500);
+        assert_eq!(snapshot["elo_guard"], true);
+        assert_eq!(snapshot["time_control"], "blitz");
+        assert_eq!(snapshot["streak_guard"], 6);
+        assert_eq!(snapshot["rest_after_games"], 0);
+        assert_eq!(snapshot["rest_seconds"], 30.0);
+        assert_eq!(snapshot["performance"]["moves"], 0);
+        assert_eq!(
+            snapshot["performance"]["effective_elo"].as_f64(),
+            Some(1500.0)
+        );
+
+        session
+            .configure(&json!({
+                "rating": 400,
+                "humanize": true,
+                "elo_guard": false,
+                "time_control": "rapid",
+                "streak_guard": 12,
+                "rest_after_games": 3,
+                "rest_seconds": 45.0,
+            }))
+            .unwrap();
+        let snapshot = session.snapshot();
+        assert_eq!(snapshot["rating"], 400);
+        assert_eq!(snapshot["elo_guard"], false);
+        assert_eq!(snapshot["time_control"], "rapid");
+        assert_eq!(snapshot["streak_guard"], 12);
+        assert_eq!(snapshot["rest_after_games"], 3);
+        assert_eq!(snapshot["rest_seconds"], 45.0);
+
+        session.configure(&json!({"rating": 2800})).unwrap();
+        assert_eq!(session.snapshot()["rating"], 2800);
+        for invalid in [
+            json!({"rating": 300}),
+            json!({"rating": 1550}),
+            json!({"rating": 2900}),
+            json!({"elo_guard": "yes"}),
+            json!({"time_control": "hyper"}),
+            json!({"streak_guard": 21}),
+            json!({"streak_guard": -1}),
+            json!({"rest_after_games": 51}),
+            json!({"rest_seconds": 121.0}),
+            json!({"rest_seconds": -1.0}),
+        ] {
+            assert!(session.configure(&invalid).is_err(), "{invalid}");
+        }
+
+        {
+            let settings = Settings {
+                humanize: true,
+                human_delay_min: 0.5,
+                human_delay_max: 1.0,
+                ..Settings::default()
+            };
+            let mut tracker = lock(&session.human_tracker);
+            for _ in 0..5 {
+                tracker.record_move(2800, 20, 20, 0, 40, &settings);
+            }
+        }
+        let snapshot = session.snapshot();
+        assert_eq!(snapshot["performance"]["moves"], 5);
+        assert!(snapshot["performance"]["accuracy"].as_f64().unwrap() > 80.0);
+        assert!(snapshot["performance"]["ipr"].as_f64().unwrap() > 2000.0);
+        assert!(snapshot["performance"]["think_seconds"].as_f64().unwrap() > 0.0);
+        // Changing the target starts a fresh performance sample.
+        session.configure(&json!({"rating": 1600})).unwrap();
+        assert_eq!(session.snapshot()["performance"]["moves"], 0);
+        assert!(
+            session.snapshot()["performance"]["effective_elo"]
+                .as_f64()
+                .unwrap()
+                >= 1600.0
+        );
     }
 }

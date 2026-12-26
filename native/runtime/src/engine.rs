@@ -55,6 +55,10 @@ pub struct Analysis {
     pub stopped: bool,
     /// Root moves best-first: Stockfish's MultiPV lines, or Maia's likeliest moves.
     pub candidates: Vec<Candidate>,
+    /// Position complexity (0-100) for human-like timing.
+    pub complexity: u8,
+    /// Our clock pressure (0-100) from the session time-control profile.
+    pub clock_pressure: u8,
 }
 /// Number of root moves shown as arrows/percentages.
 pub const MULTIPV: usize = 3;
@@ -497,6 +501,8 @@ impl EngineProcess {
             depth: 0,
             stopped: false,
             candidates: Vec::new(),
+            complexity: 50,
+            clock_pressure: 0,
         };
         // multipv index -> (move from the latest pv line, latest score)
         let mut root_moves: std::collections::BTreeMap<usize, (Option<String>, Option<Score>)> =
@@ -607,6 +613,8 @@ impl EngineProcess {
         if analysis.best_move.is_none() {
             analysis.candidates.clear();
         }
+        analysis.complexity =
+            crate::human::position_complexity(fen, 20, analysis.score, &analysis.candidates);
         if let Some(value) = &analysis.best_move {
             analysis.updated_fen =
                 Some(self.position_after(fen, value, cancelled, timeouts.handshake)?);
