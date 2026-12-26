@@ -437,10 +437,10 @@ class PilotController extends ChangeNotifier {
   void _syncTimer() {
     final busy = state?['busy'] == true;
     final liveArrows =
-        android == null &&
+        !isAndroid &&
         state?['show_arrows'] != false &&
         state?['capture_ready'] == true;
-    if (isAndroid || busy || liveArrows) {
+    if (busy || liveArrows) {
       final interval = isAndroid
           ? const Duration(milliseconds: 500)
           : busy
@@ -454,7 +454,7 @@ class PilotController extends ChangeNotifier {
           if (isAndroid) unawaited(refreshPlatform());
         });
       }
-    } else {
+    } else if (!isAndroid) {
       _timer?.cancel();
       _timer = null;
       _timerInterval = null;

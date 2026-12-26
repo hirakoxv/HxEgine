@@ -111,7 +111,13 @@ void main() {
 
       expect(planArrowOverlay({...snapshot, 'show_arrows': false}), isNull);
       expect(planArrowOverlay({...snapshot, 'live': null}), isNull);
-      final missingSource = Map<String, dynamic>.from(snapshot);
+      Map<String, dynamic> variant() {
+        final copy = Map<String, dynamic>.from(snapshot);
+        copy['live'] = Map<String, dynamic>.from(snapshot['live'] as Map);
+        return copy;
+      }
+
+      final missingSource = variant();
       (missingSource['live'] as Map<String, dynamic>)['source'] = {
         'x': 0,
         'y': 0,
@@ -119,10 +125,10 @@ void main() {
         'height': 400,
       };
       expect(planArrowOverlay(missingSource), isNull);
-      final missingBoard = Map<String, dynamic>.from(snapshot);
+      final missingBoard = variant();
       (missingBoard['live'] as Map<String, dynamic>).remove('board');
       expect(planArrowOverlay(missingBoard), isNull);
-      final outsideBoard = Map<String, dynamic>.from(snapshot);
+      final outsideBoard = variant();
       (outsideBoard['live'] as Map<String, dynamic>)['board'] = {
         'x': 140,
         'y': 90,
@@ -130,12 +136,12 @@ void main() {
         'height': 320,
       };
       expect(planArrowOverlay(outsideBoard), isNull);
-      final outside = Map<String, dynamic>.from(snapshot);
+      final outside = variant();
       (outside['live'] as Map<String, dynamic>)['arrows'] = [
         {'x1': 10.0, 'y1': 10.0, 'x2': 600.0, 'y2': 20.0, 'probability': 50},
       ];
       expect(planArrowOverlay(outside), isNull);
-      final capped = Map<String, dynamic>.from(snapshot);
+      final capped = variant();
       capped['arrow_count'] = 3;
       (capped['live'] as Map<String, dynamic>)['arrows'] = [
         {'x1': 160.0, 'y1': 350.0, 'x2': 160.0, 'y2': 210.0, 'probability': 55},

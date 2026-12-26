@@ -750,7 +750,9 @@ void main() {
         ),
         findsOneWidget,
       );
-      await tester.tap(find.byType(CheckboxListTile).last);
+      await tester.tap(
+        find.widgetWithText(CheckboxListTile, 'Auto Next Moves'),
+      );
       await tester.pump();
       expect(controller.autoRequests, [true]);
       expect(controller.plays, 0);
