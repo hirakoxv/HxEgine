@@ -186,6 +186,137 @@ pub fn observe_with_settings(
         inference_count: raw.inference_count,
     })
 }
+
+const MAX_ARROW_LAYER_SIDE: usize = 8192;
+const MAX_ARROW_LAYER_AREA: usize = 8_000_000;
+const MAX_ARROW_LAYER_PIXELS: usize = 2_000_000;
+
+struct ArrowLayer {
+    x: i32,
+    y: i32,
+    width: usize,
+    pixels: Vec<ArrowLayerPixel>,
+}
+
+struct ArrowLayerPixel {
+    local: usize,
+    source: [u8; 3],
+    alpha: u8,
+}
+
+static ARROW_LAYER: std::sync::Mutex<Option<ArrowLayer>> = std::sync::Mutex::new(None);
+
+/// Registers the translucent arrow pixels currently drawn by the desktop overlay. Linux
+/// capture includes the overlay, so those pixels are restored before board detection.
+pub fn set_arrow_layer(
+    x: i32,
+    y: i32,
+    width: usize,
+    height: usize,
+    pixels: &[u32],
+) -> Result<(), String> {
+    if width == 0 && height == 0 && x == 0 && y == 0 && pixels.is_empty() {
+        clear_arrow_layer();
+        return Ok(());
+    }
+    if width == 0 || height == 0 || width > MAX_ARROW_LAYER_SIDE || height > MAX_ARROW_LAYER_SIDE {
+        return Err("Invalid arrow layer dimensions".into());
+    }
+    let area = width
+        .checked_mul(height)
+        .filter(|&n| n > 0 && n <= MAX_ARROW_LAYER_AREA)
+        .ok_or("Invalid arrow layer dimensions")?;
+    if pixels.len() & 1 != 0 || pixels.is_empty() || pixels.len() / 2 > MAX_ARROW_LAYER_PIXELS {
+        return Err("Invalid arrow layer pixel count".into());
+    }
+    let mut list = Vec::with_capacity(pixels.len() / 2);
+    let mut previous: Option<usize> = None;
+    for pair in pixels.as_chunks::<2>().0 {
+        let local = pair[0] as usize;
+        let argb = pair[1];
+        if local >= area || previous.is_some_and(|last| local <= last) {
+            return Err("Arrow pixels must be ordered and inside the layer".into());
+        }
+        previous = Some(local);
+        let alpha = ((argb >> 24) & 0xff) as u8;
+        if alpha == 0 || alpha == 255 {
+            return Err("Arrow pixels must be translucent".into());
+        }
+        list.push(ArrowLayerPixel {
+            local,
+            source: [
+                ((argb >> 16) & 0xff) as u8,
+                ((argb >> 8) & 0xff) as u8,
+                (argb & 0xff) as u8,
+            ],
+            alpha,
+        });
+    }
+    *ARROW_LAYER.lock().unwrap_or_else(|e| e.into_inner()) = Some(ArrowLayer {
+        x,
+        y,
+        width,
+        pixels: list,
+    });
+    Ok(())
+}
+
+pub fn clear_arrow_layer() {
+    *ARROW_LAYER.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
+fn restore_channel(observed: u8, source: u8, alpha: u8) -> u8 {
+    let alpha = i32::from(alpha);
+    let denominator = 255 - alpha;
+    let numerator = i32::from(observed) * 255 - i32::from(source) * alpha;
+    let rounded = if numerator >= 0 {
+        (numerator + denominator / 2) / denominator
+    } else {
+        (numerator - denominator / 2) / denominator
+    };
+    rounded.clamp(0, 255) as u8
+}
+
+/// Removes known overlay pixels from a captured frame before detector inference.
+pub fn restore_arrow_layer(frame: &mut CapturedFrame) {
+    let layer = ARROW_LAYER.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(layer) = layer.as_ref() else {
+        return;
+    };
+    let frame_width = frame.image.width();
+    let frame_height = frame.image.height();
+    if frame.bounds.width != frame_width || frame.bounds.height != frame_height {
+        return;
+    }
+    let pixels = frame.image.pixels_mut();
+    for pixel in &layer.pixels {
+        let local_x = pixel.local % layer.width;
+        let local_y = pixel.local / layer.width;
+        let global_x = i64::from(layer.x) + local_x as i64;
+        let global_y = i64::from(layer.y) + local_y as i64;
+        let frame_x = global_x - i64::from(frame.bounds.x);
+        let frame_y = global_y - i64::from(frame.bounds.y);
+        if frame_x < 0
+            || frame_y < 0
+            || frame_x >= frame_width as i64
+            || frame_y >= frame_height as i64
+        {
+            continue;
+        }
+        let offset = (frame_y as usize)
+            .checked_mul(frame_width)
+            .and_then(|row| row.checked_add(frame_x as usize))
+            .and_then(|index| index.checked_mul(3));
+        let Some(start) = offset else { continue };
+        if start + 3 > pixels.len() {
+            continue;
+        }
+        for (out, source) in pixels[start..start + 3].iter_mut().zip(pixel.source) {
+            *out = restore_channel(*out, source, pixel.alpha);
+        }
+    }
+}
+
 pub fn observe(
     capture: &mut impl Capture,
     reader: &mut BoardReader<impl Predictor>,

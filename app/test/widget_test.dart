@@ -869,6 +869,109 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets(
+    'Maia accepts a custom Elo field between 100 and 3500 and clamps shortcut keys',
+    (tester) async {
+      tester.view.physicalSize = const Size(420, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final controller = ActionController()
+        ..initialize(initializeEngine: false);
+      addTearDown(() async {
+        await controller.close();
+        controller.dispose();
+      });
+      await tester.pumpWidget(HxEgineApp(controller: controller));
+      await tester.tap(find.text('Maia'));
+      await tester.pump();
+      expect(controller.state!['engine'], 'maia');
+
+      Future<void> applyRating(String value) async {
+        await tester.ensureVisible(find.byKey(const Key('rating-input')));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byKey(const Key('rating-input')), value);
+        await tester.tap(find.byKey(const Key('rating-apply')));
+        await tester.pumpAndSettle();
+      }
+
+      await applyRating('1550');
+      expect(controller.state!['rating'], 1550);
+      expect(find.text('Plays like: 1550'), findsOneWidget);
+
+      await applyRating('99');
+      expect(controller.state!['rating'], 1550);
+      expect(
+        find.text('Enter a whole number from 100 to 3500'),
+        findsOneWidget,
+      );
+
+      await applyRating('3500');
+      expect(controller.state!['rating'], 3500);
+      expect(find.text('Plays like: 3500'), findsOneWidget);
+      expect(
+        tester.widget<Slider>(find.byKey(const Key('rating-slider'))).value,
+        2800,
+      );
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+      expect(controller.state!['rating'], 3500);
+
+      await applyRating('100');
+      expect(controller.state!['rating'], 100);
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pump();
+      expect(controller.state!['rating'], 100);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('desktop setup and playing views toggle live move arrows', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = ActionController()..initialize(initializeEngine: false);
+    addTearDown(() async {
+      await controller.close();
+      controller.dispose();
+    });
+    controller.presentCapabilities(busy: false, canAuto: true);
+    await tester.pumpWidget(HxEgineApp(controller: controller));
+    expect(controller.isAndroid, isFalse);
+    final setupToggle = find.byKey(const Key('live-arrows-toggle'));
+    await tester.ensureVisible(setupToggle);
+    await tester.pumpAndSettle();
+    expect(controller.state!['show_arrows'], true);
+    await tester.tap(setupToggle);
+    await tester.pumpAndSettle();
+    expect(controller.state!['show_arrows'], false);
+    await tester.tap(setupToggle);
+    await tester.pumpAndSettle();
+    expect(controller.state!['show_arrows'], true);
+
+    controller.configure({'color': 'w'});
+    await tester.pumpAndSettle();
+    final playingToggle = find.byKey(const Key('live-arrows-toggle-playing'));
+    await tester.ensureVisible(playingToggle);
+    await tester.pumpAndSettle();
+    await tester.tap(playingToggle);
+    await tester.pumpAndSettle();
+    expect(controller.state!['show_arrows'], false);
+    await tester.tap(playingToggle);
+    await tester.pumpAndSettle();
+    expect(controller.state!['show_arrows'], true);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('main screen uses the artwork background and translucent cards', (
     tester,
   ) async {

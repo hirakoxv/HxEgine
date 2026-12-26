@@ -156,6 +156,54 @@ pub fn request(value: Value) -> Result<Value, String> {
     Ok(json!({"session":id,"state":session.snapshot()}))
 }
 
+const MAX_ARROW_LAYER_BYTES: usize = 2_000_000 * 8;
+
+/// Receives sparse translucent arrow pixels for the desktop capture-restoration layer.
+/// Data is a little-endian sequence of (u32 local pixel index, u32 ARGB) pairs.
+///
+/// # Safety
+/// `data` must address `length` initialized bytes when `length > 0`.
+#[no_mangle]
+pub unsafe extern "C" fn hxegine_arrow_layer(
+    session: u64,
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+    data: *const u8,
+    length: usize,
+) -> i32 {
+    if length > MAX_ARROW_LAYER_BYTES || length & 7 != 0 || (length > 0 && data.is_null()) {
+        return -1;
+    }
+    let session = registry()
+        .lock()
+        .ok()
+        .and_then(|sessions| sessions.get(&session).cloned());
+    let Some(_session) = session else {
+        return -2;
+    };
+    let bytes = if length == 0 {
+        &[][..]
+    } else {
+        unsafe { std::slice::from_raw_parts(data, length) }
+    };
+    let mut pairs = Vec::with_capacity(length / 8);
+    for chunk in bytes.as_chunks::<8>().0 {
+        let index = u32::from_le_bytes(chunk[..4].try_into().expect("four bytes"));
+        let argb = u32::from_le_bytes(chunk[4..].try_into().expect("four bytes"));
+        pairs.push(index);
+        pairs.push(argb);
+    }
+    match crate::desktop::set_arrow_layer(x, y, width as usize, height as usize, &pairs) {
+        Ok(()) => 0,
+        Err(error) => {
+            log::warn!(target:"overlay", "Rejected desktop arrow layer: {error}");
+            -3
+        }
+    }
+}
+
 #[no_mangle]
 pub extern "C" fn hxegine_alloc(length: usize) -> *mut u8 {
     if length == 0 || length > MAX_REQUEST {

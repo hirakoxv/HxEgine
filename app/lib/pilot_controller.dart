@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:isolate';
+import 'dart:typed_data';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -26,6 +27,7 @@ class PilotController extends ChangeNotifier {
   NativeClient? _client;
   int? _session;
   Timer? _timer;
+  Duration? _timerInterval;
   Map<String, dynamic>? state;
   String? error;
   bool setupAttempted = false;
@@ -363,6 +365,57 @@ class PilotController extends ChangeNotifier {
     );
   }
 
+  /// Desktop only: registers the rendered arrow crop for capture restoration on Linux.
+  void publishDesktopArrowLayer({
+    required int x,
+    required int y,
+    required int width,
+    required int height,
+    required Uint32List pairs,
+  }) {
+    if (_disposed ||
+        isAndroid ||
+        _client == null ||
+        _session == null ||
+        _closing != null) {
+      return;
+    }
+    try {
+      _client!.setArrowLayer(
+        session: _session!,
+        x: x,
+        y: y,
+        width: width,
+        height: height,
+        pairs: pairs,
+      );
+    } catch (e) {
+      debugPrint('Desktop arrow layer publish failed: $e');
+    }
+  }
+
+  void clearDesktopArrowLayer() {
+    if (_disposed ||
+        isAndroid ||
+        _client == null ||
+        _session == null ||
+        _closing != null) {
+      return;
+    }
+    try {
+      _client!.setArrowLayer(
+        session: _session!,
+        x: 0,
+        y: 0,
+        width: 0,
+        height: 0,
+        pairs: Uint32List(0),
+      );
+    } catch (e) {
+      debugPrint('Desktop arrow layer clear failed: $e');
+    }
+  }
+
   /// Why a global shortcut is unavailable on this computer, or null when all three work.
   String? hotkeyProblem;
 
@@ -381,6 +434,33 @@ class PilotController extends ChangeNotifier {
     }
   }
 
+  void _syncTimer() {
+    final busy = state?['busy'] == true;
+    final liveArrows =
+        android == null &&
+        state?['show_arrows'] != false &&
+        state?['capture_ready'] == true;
+    if (isAndroid || busy || liveArrows) {
+      final interval = isAndroid
+          ? const Duration(milliseconds: 500)
+          : busy
+          ? const Duration(milliseconds: 100)
+          : const Duration(milliseconds: 400);
+      if (_timer == null || _timerInterval != interval) {
+        _timer?.cancel();
+        _timerInterval = interval;
+        _timer = Timer.periodic(interval, (_) {
+          command('status');
+          if (isAndroid) unawaited(refreshPlatform());
+        });
+      }
+    } else {
+      _timer?.cancel();
+      _timer = null;
+      _timerInterval = null;
+    }
+  }
+
   void command(String name, [Map<String, dynamic> values = const {}]) {
     if (_disposed || _session == null || _closing != null) return;
     if (name == 'initialize' || name == 'initialize_engine') {
@@ -396,17 +476,7 @@ class PilotController extends ChangeNotifier {
       state = result['state'] as Map<String, dynamic>;
       error = state!['error'] as String?;
       _syncHuman();
-      if (state!['busy'] == true && _timer == null) {
-        _timer = Timer.periodic(Duration(milliseconds: isAndroid ? 500 : 100), (
-          _,
-        ) {
-          command('status');
-          if (isAndroid) unawaited(refreshPlatform());
-        });
-      } else if (state!['busy'] != true && android == null) {
-        _timer?.cancel();
-        _timer = null;
-      }
+      _syncTimer();
     } catch (e) {
       error = '$e';
       if (!isAndroid) {

@@ -32,6 +32,9 @@ class FlutterWindow : public Win32Window {
                          flutter::MethodResult<flutter::EncodableValue>& result);
   void HandleReturnTarget(const flutter::EncodableValue* arguments,
                           flutter::MethodResult<flutter::EncodableValue>& result);
+  void HandleUpdateArrows(const flutter::EncodableValue* arguments,
+                          flutter::MethodResult<flutter::EncodableValue>& result);
+  void HideArrowOverlay();
 
   // The project to run.
   flutter::DartProject project_;
@@ -39,6 +42,7 @@ class FlutterWindow : public Win32Window {
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> desktop_channel_;
+  HWND arrow_overlay_ = nullptr;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

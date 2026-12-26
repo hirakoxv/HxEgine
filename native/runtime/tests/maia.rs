@@ -302,8 +302,11 @@ fn only_real_openings_use_the_opening_rule() {
 
 #[test]
 fn target_elo_ranges_and_complexity_timing_are_bounded() {
+    assert_eq!(rating_category(100), 0);
     assert_eq!(rating_category(400), 0);
+    assert_eq!(rating_category(1550), 5);
     assert_eq!(rating_category(2800), 10);
+    assert_eq!(rating_category(3500), 10);
     let start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
     let quiet = position_complexity(start, 20, Some(Score::Centipawns(0)), &[]);
     let sharp = position_complexity(

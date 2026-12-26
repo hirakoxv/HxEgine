@@ -5,12 +5,19 @@ import 'dart:ui' show AppExitResponse, FontFeature;
 import 'dart:async';
 import 'dart:io' show Platform, ProcessSignal;
 
+import 'arrow_overlay.dart';
 import 'pilot_controller.dart';
 import 'diagnostics.dart';
 import 'desktop_platform.dart';
 import 'update_check.dart';
 import 'update_dialog.dart';
 import 'app_theme.dart';
+
+/// Direct Elo entry accepts any whole number in this range; the slider is a coarse control.
+const int minElo = 100;
+const int maxElo = 3500;
+const int ratingSliderMin = 400;
+const int ratingSliderMax = 2800;
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -96,6 +103,98 @@ class _ArrowColorDialogState extends State<_ArrowColorDialog> {
   );
 }
 
+class _RatingField extends StatefulWidget {
+  final int value;
+  final ValueChanged<int> onApply;
+  const _RatingField({required this.value, required this.onApply});
+
+  @override
+  State<_RatingField> createState() => _RatingFieldState();
+}
+
+class _RatingFieldState extends State<_RatingField> {
+  late final TextEditingController _field;
+  final FocusNode _focus = FocusNode();
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _field = TextEditingController(text: '${widget.value}');
+  }
+
+  @override
+  void didUpdateWidget(covariant _RatingField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.value != oldWidget.value &&
+        int.tryParse(_field.text.trim()) != widget.value) {
+      _field.text = '${widget.value}';
+      _error = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _field.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _apply() {
+    final value = int.tryParse(_field.text.trim());
+    if (value == null || value < minElo || value > maxElo) {
+      setState(() => _error = 'Enter a whole number from $minElo to $maxElo');
+      return;
+    }
+    setState(() => _error = null);
+    _focus.unfocus();
+    widget.onApply(value);
+  }
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Expanded(
+        child: TextField(
+          key: const Key('rating-input'),
+          controller: _field,
+          focusNode: _focus,
+          keyboardType: TextInputType.number,
+          textInputAction: TextInputAction.done,
+          inputFormatters: [
+            FilteringTextInputFormatter.digitsOnly,
+            LengthLimitingTextInputFormatter(4),
+          ],
+          style: const TextStyle(color: HxPalette.text, fontSize: 13),
+          decoration: InputDecoration(
+            labelText: 'Custom Elo',
+            hintText: '1500',
+            errorText: _error,
+            isDense: true,
+            counterText: '',
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: 10,
+            ),
+          ),
+          onSubmitted: (_) => _apply(),
+        ),
+      ),
+      const SizedBox(width: 8),
+      Padding(
+        padding: const EdgeInsets.only(top: 2),
+        child: OutlinedButton(
+          key: const Key('rating-apply'),
+          style: OutlinedButton.styleFrom(minimumSize: const Size(64, 44)),
+          onPressed: _apply,
+          child: const Text('Set'),
+        ),
+      ),
+    ],
+  );
+}
+
 class PilotControls extends StatefulWidget {
   final PilotController? controller;
   const PilotControls({super.key, this.controller});
@@ -107,6 +206,7 @@ class _PilotControlsState extends State<PilotControls> {
   late final PilotController controller;
   late final AppLifecycleListener lifecycle;
   final playKey = GlobalKey();
+  late final DesktopArrowOverlay _arrowOverlay;
   bool requestingPlay = false;
   bool? setupWindow;
   int? setupHeight;
@@ -316,7 +416,17 @@ class _PilotControlsState extends State<PilotControls> {
   void refresh() {
     if (!mounted) return;
     setState(() {});
-    WidgetsBinding.instance.addPostFrameCallback((_) => _syncSetupWindow());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _syncSetupWindow();
+      if (!mounted) return;
+      unawaited(
+        _arrowOverlay.update(
+          controller.state,
+          isAndroid: controller.isAndroid,
+          controller: controller,
+        ),
+      );
+    });
   }
 
   void _syncSetupWindow() {
@@ -348,6 +458,7 @@ class _PilotControlsState extends State<PilotControls> {
   void initState() {
     super.initState();
     controller = widget.controller ?? PilotController();
+    _arrowOverlay = DesktopArrowOverlay();
     controller.addListener(refresh);
     controller.initialize();
     // Tests never reach the network.
@@ -406,6 +517,7 @@ class _PilotControlsState extends State<PilotControls> {
     lifecycle = AppLifecycleListener(
       onExitRequested: () async {
         if (controller.isAndroid) return AppExitResponse.exit;
+        await _arrowOverlay.hide(controller: controller);
         controller.command('stop');
         try {
           await controller.close();
@@ -434,6 +546,7 @@ class _PilotControlsState extends State<PilotControls> {
     }
     lifecycle.dispose();
     controller.removeListener(refresh);
+    unawaited(_arrowOverlay.hide(controller: controller));
     if (widget.controller == null) controller.dispose();
     super.dispose();
   }
@@ -524,7 +637,7 @@ class _PilotControlsState extends State<PilotControls> {
                 content: Text(
                   controller.isAndroid
                       ? 'Choose your color (Auto finds it from the board), enable touch control, then share your entire display.\n\nSwitch to the board and tap the floating bubble for Play, Auto and Stop. The small W / B / Auto button in the panel switches your color between moves. Drag the bubble or panel header to move it away from the board.\n\nThe Arrows button toggles live move arrows and percentages over the board. Start Play or Auto on your turn. Tap Stop to pause; opening this dashboard also pauses moves.'
-                      : 'Color screen\nF — find my color from the board (Auto)\nW / B — White / Black\nD / C — drag / click moves\n↑ / ↓ — screenshot delay\n\nWhile playing\nP — play next move\nA — Auto play on / off (start on your turn)\nK / Q — kingside / queenside castling\nEsc — stop and go back to the color screen\n\nAnywhere\n← / → — depth (Stockfish) or rating (Maia)\n\nWithout clicking HxEgine first\n${Platform.isMacOS ? '⌥⇧P / ⌥⇧A / ⌥⇧S' : 'Alt+Shift+P / A / S'} — play next move / Auto on or off / stop${controller.hotkeyProblem == null ? '' : '\n\n${controller.hotkeyProblem}'}',
+                      : 'Color screen\nF — find my color from the board (Auto)\nW / B — White / Black\nD / C — drag / click moves\n↑ / ↓ — screenshot delay\n\nWhile playing\nP — play next move\nA — Auto play on / off (start on your turn)\nK / Q — kingside / queenside castling\nEsc — stop and go back to the color screen\n\nAnywhere\n← / → — depth (Stockfish) or rating (Maia); type any exact Elo from 100 to 3500\n\nLive move arrows draw over the board while enabled.\n\nWithout clicking HxEgine first\n${Platform.isMacOS ? '⌥⇧P / ⌥⇧A / ⌥⇧S' : 'Alt+Shift+P / A / S'} — play next move / Auto on or off / stop${controller.hotkeyProblem == null ? '' : '\n\n${controller.hotkeyProblem}'}',
                 ),
                 actions: [
                   TextButton(
@@ -834,11 +947,7 @@ class _PilotControlsState extends State<PilotControls> {
 
   bool get maia => controller.state!['engine'] == 'maia';
   int get rating => (controller.state!['rating'] as num?)?.toInt() ?? 1500;
-  String _ratingLabel(int value) => switch (value) {
-    <= 1000 => 'Under 1100',
-    >= 2000 => '2000+',
-    _ => '$value',
-  };
+  String _ratingLabel(int value) => '$value';
 
   Widget _engineControl() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -882,12 +991,13 @@ class _PilotControlsState extends State<PilotControls> {
             ? Slider(
                 key: const Key('rating-slider'),
                 padding: const EdgeInsets.symmetric(horizontal: 8),
-                min: 400,
-                max: 2800,
+                min: ratingSliderMin.toDouble(),
+                max: ratingSliderMax.toDouble(),
                 divisions: 24,
-                value: rating.toDouble(),
-                semanticFormatterCallback: (value) =>
-                    'Rating ${_ratingLabel(value.round())}',
+                value: rating
+                    .clamp(ratingSliderMin, ratingSliderMax)
+                    .toDouble(),
+                semanticFormatterCallback: (value) => 'Rating ${value.round()}',
                 onChanged: (value) =>
                     controller.configure({'rating': value.round()}),
               )
@@ -911,7 +1021,15 @@ class _PilotControlsState extends State<PilotControls> {
           fontFeatures: [FontFeature.tabularFigures()],
         ),
       ),
-      if (maia) _maiaStatus(),
+      if (maia) ...[
+        const SizedBox(height: 8),
+        _RatingField(
+          value: rating,
+          onApply: (value) => controller.configure({'rating': value}),
+        ),
+        const SizedBox(height: 6),
+        _maiaStatus(),
+      ],
     ],
   );
 
@@ -1765,19 +1883,19 @@ class _PilotControlsState extends State<PilotControls> {
               onSelectionChanged: (value) =>
                   controller.configure({'mode': value.single}),
             ),
-            if (controller.isAndroid) ...[
-              const SizedBox(height: 14),
-              Tooltip(
-                message: 'Draw live Stockfish or Maia move arrows with percentages over the shared board',
-                child: _checkbox(
-                  'Live move arrows',
-                  showArrows,
-                  (value) =>
-                      controller.command('set_arrows', {'enabled': value}),
-                ),
+            const SizedBox(height: 14),
+            Tooltip(
+              message: controller.isAndroid
+                  ? 'Draw live Stockfish or Maia move arrows with percentages over the shared board'
+                  : 'Draw live Stockfish or Maia move arrows with percentages over the board',
+              child: _checkbox(
+                'Live move arrows',
+                showArrows,
+                (value) => controller.command('set_arrows', {'enabled': value}),
+                key: const Key('live-arrows-toggle'),
               ),
-              _arrowStyleTile(),
-            ],
+            ),
+            _arrowStyleTile(),
             const SizedBox(height: 4),
             _humanLikeTile(),
           ] else ...[
@@ -1856,6 +1974,15 @@ class _PilotControlsState extends State<PilotControls> {
             _moveStatus(),
             const Divider(height: 26),
             _engineControl(),
+            if (!controller.isAndroid) ...[
+              const SizedBox(height: 8),
+              _checkbox(
+                'Live move arrows',
+                showArrows,
+                (value) => controller.command('set_arrows', {'enabled': value}),
+                key: const Key('live-arrows-toggle-playing'),
+              ),
+            ],
           ],
         ],
       ),
@@ -1894,13 +2021,13 @@ class _PilotControlsState extends State<PilotControls> {
                   const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
                       controller.configure(
                         maia
-                            ? {'rating': (rating + 100).clamp(400, 2800)}
+                            ? {'rating': (rating + 100).clamp(minElo, maxElo)}
                             : {'depth': (depth + 1).clamp(10, 30)},
                       ),
                   const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
                       controller.configure(
                         maia
-                            ? {'rating': (rating - 100).clamp(400, 2800)}
+                            ? {'rating': (rating - 100).clamp(minElo, maxElo)}
                             : {'depth': (depth - 1).clamp(10, 30)},
                       ),
                   const SingleActivator(LogicalKeyboardKey.keyP): () {

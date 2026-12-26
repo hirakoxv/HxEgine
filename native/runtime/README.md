@@ -1,6 +1,6 @@
 # Native runtime boundary
 
-The `hxegine-runtime` cdylib exports four C ABI functions. Dart's `native_client.dart` is the current caller; both sides are built from the same revision.
+The `hxegine-runtime` cdylib exports five C ABI functions. Dart's `native_client.dart` is the current caller; both sides are built from the same revision.
 
 Android also exports JNI methods on `PlatformBridge`. Its process owner opens one of these same sessions and Flutter adopts that handle; JNI does not create a parallel engine/controller.
 
@@ -9,9 +9,14 @@ uint8_t *hxegine_alloc(size_t length);
 char *hxegine_request(const uint8_t *input, size_t length);
 void hxegine_free_input(uint8_t *input, size_t length);
 void hxegine_free_response(char *response);
+int32_t hxegine_arrow_layer(uint64_t session, int32_t x, int32_t y,
+                            uint32_t width, uint32_t height,
+                            const uint8_t *data, size_t length);
 ```
 
 Allocate input in Rust, copy initialized UTF-8 JSON bytes, call synchronously, and release both buffers exactly once with their matching Rust functions. Requests are length-delimited (maximum 1 MiB); responses are NUL-terminated JSON. Do not free Rust allocations with the Dart or C allocator. Invalid pointers are outside the ABI's safety contract; invalid JSON, UTF-8, session IDs and request fields return structured errors. Panics in request dispatch are contained at the boundary.
+
+`hxegine_arrow_layer` receives the sparse desktop arrow layer as a little-endian sequence of `(u32 local pixel index, u32 ARGB)` pairs (at most 2,000,000 pairs). It returns 0 on success, -1 for a malformed buffer, -2 for an unknown session, and -3 when the desktop layer rejects dimensions, ordering, bounds or pixel values.
 
 Responses are `{"ok":true,"result":...}` or `{"ok":false,"error":"..."}`. `open` returns a session ID and initial state. Other commands include `session`:
 
@@ -21,9 +26,9 @@ Responses are `{"ok":true,"result":...}` or `{"ok":false,"error":"..."}`. `open`
 * `initialize_capture`: retries only model/runtime/capture setup; accepts `model_path` and `runtime_path`.
 * `play`: after color selection and initialization, launches the native capture/analyze/dispatch/verify controller. No board pixels, FEN or chess-input points are supplied by Dart. Optional `return_target` contains an app-owned native window ID and integer physical client coordinates for pointer-only return after a verified manual transaction; it never authorizes a click. Auto/Android omit it. Duplicate work is rejected. The selected player color supplies the active side, using the selected side as the active color.
 * `set_auto`: requires `enabled` boolean. Enabling starts one native Auto worker. With no confirmed baseline it plays and verifies the initial move for the selected color, using the selected color; with a baseline it resumes from the known active side. Enable it on your turn when history is unknown. Disabling requests Stop immediately. `auto_mode` reports the selected state and `auto_available` reports readiness to start/resume.
-* `set_arrows`: requires `enabled` boolean. On Android this controls the separate live analysis worker that samples the shared board and publishes move arrows/percentages even while you move pieces yourself in another app. It defaults on. Disabling clears `live` and cancels the worker; on desktop only the persisted preference is stored.
+* `set_arrows`: requires `enabled` boolean. On Android and desktop this controls the separate live analysis worker that samples the shared board and publishes move arrows/percentages even while you move pieces yourself in another app. It defaults on. Disabling clears `live` and cancels the worker.
 * `analyze`: internal full-FEN analysis command, retained for engine integration tests. It does not dispatch input and is not a manual-FEN UI flow.
-* `status`: current settings, color, busy/error/status, capability flags, latest analysis, `show_arrows`, `live` and `confirmed_fen`. Analysis is a prediction; `confirmed_fen` changes only after visual verification. `analysis.candidates` and `live.candidates` each hold up to three `{move, score, probability}` entries (Stockfish root moves with a 0–100 win probability, or Maia's likeliest moves with their model percentage). `live` also carries `fen`, `orientation`, `depth`, `score` and screen-space `arrows` (`move`, `probability`, `x1`, `y1`, `x2`, `y2`) for the overlay; it is null while arrows are off, capture/move work owns the session or no usable position is known.
+* `status`: current settings, color, busy/error/status, capability flags, latest analysis, `show_arrows`, `live` and `confirmed_fen`. Analysis is a prediction; `confirmed_fen` changes only after visual verification. `analysis.candidates` and `live.candidates` each hold up to three `{move, score, probability}` entries (Stockfish root moves with a 0–100 win probability, or Maia's likeliest moves with their model percentage). `live` also carries `fen`, `orientation`, `depth`, `score`, `arrows` (`move`, `probability`, `x1`, `y1`, `x2`, `y2`), and capture-global `source`/`board` rectangles (`x`, `y`, `width`, `height`) for the overlay; arrow coordinates are in capture-global screen space. It is null while arrows are off, capture/move work owns the session or no usable position is known.
 * `stop`: invalidates queued/ongoing analysis generation immediately and requests engine stop. UCI startup and readiness waits check cancellation every 25 ms, including the downloaded-engine verification step. Busy remains true until the worker acknowledges completion and subprocess cleanup finishes.
 * `close`: removes the session from the registry, cancels and joins work, and disposes the engine. It can block, so Dart performs it in a background isolate. Flutter's desktop exit lifecycle awaits it before allowing normal termination; repeated close calls share that operation. Android Activity disposal retains its service-owned native session.
 
@@ -35,7 +40,7 @@ The UI polls status while a native operation is busy, including Auto's wait loop
 
 Global commands `configure_diagnostics`, `diagnostics`, `report_error` and `open_log_folder` do not require a session. Diagnostics uses a bounded asynchronous channel, rotating UTF-8 logs and a bounded recent tail; control characters cannot inject records. File failures are reported in diagnostics. Android supplies an app-private log directory and shares recent diagnostics through FileProvider; desktop opens the native folder on request. Neither capture pixels nor model tensors enter logs.
 
-The `diagnostics` snapshot also carries a calibration view and session statistics. The calibration view holds the latest captured frame (even when detection or validation failed) as an at-most-360-pixel RGB preview encoded as an uncompressed stored-deflate PNG, raw detector boxes, the detected board rectangle, Android overlay bounds, and the last FEN/error; desktop reports no overlay. Statistics count visually verified moves, average think time from `Analyzing board...` to the candidate analysis, detection retries, detection failures and capture losses for the current process. The preview and counters are generated in memory under a lock and stay well below the 1 MiB response cap; they are not written to log files.
+The `diagnostics` snapshot also carries a calibration view and session statistics. The calibration view holds the latest captured frame (even when detection or validation failed) as an at-most-360-pixel RGB preview encoded as an uncompressed stored-deflate PNG, raw detector boxes, the detected board rectangle, Android controls-overlay bounds, and the last FEN/error; desktop diagnostics report no controls overlay. Statistics count visually verified moves, average think time from `Analyzing board...` to the candidate analysis, detection retries, detection failures and capture losses for the current process. The preview and counters are generated in memory under a lock and stay well below the 1 MiB response cap; they are not written to log files.
 
 ## Perception module
 
@@ -52,6 +57,8 @@ The module has independent inference tests and is also exercised through real Wi
 `desktop::input::windows_move` preserves the reference Windows drag/click event order and delays, using ties-to-even rounding. `WindowsPointer` checks native API results and detects clipped pointer coordinates. Gesture cancellation is checked between events and in 5 ms wait slices. Once a button press has been attempted, an OS error is reported as uncertain delivery. Cleanup attempts release without retrying the chess move; OS delivery alone is never confirmed chess success.
 
 The adapter test uses only its own temporary target window. It verifies capture colors/row direction, DPI restoration, repeated capture resource cleanup, and actual received button events. Run with `HXEGINE_DESKTOP_TEST=1` and `--test windows_desktop -- --include-ignored` on an interactive Windows desktop. Frame contents remain in memory.
+
+Desktop live arrows share the `LiveTracker`/`LiveHint` worker with Android. Dart renders the cropped arrows and sends the premultiplied RGBA bitmap plus capture-global metadata over the `hxegine/desktop` channel; the native runner displays a click-through, always-on-top overlay window. Windows (`WDA_EXCLUDEFROMCAPTURE`) and macOS (`NSWindow.sharingType = .none`) exclude the overlay from capture. Linux captures include it, so Rust restores/unblends `desktop::set_arrow_layer` pixels before detection; clearing the layer when the overlay hides drops the cached frame and requests a fresh capture.
 
 ## Shared move controller
 

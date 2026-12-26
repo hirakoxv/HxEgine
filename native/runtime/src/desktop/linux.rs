@@ -440,10 +440,14 @@ pub enum LinuxInput {
 }
 impl Capture for LinuxCapture {
     fn capture(&mut self) -> Result<CapturedFrame, String> {
-        match self {
-            Self::X11(c) => c.capture(),
-            Self::Wayland(c) => c.capture(),
-        }
+        let mut frame = match self {
+            Self::X11(c) => c.capture()?,
+            Self::Wayland(c) => c.capture()?,
+        };
+        // Linux compositors expose the arrow overlay to X11/Wayland capture, so remove
+        // its known translucent pixels before the board detector sees them.
+        super::restore_arrow_layer(&mut frame);
+        Ok(frame)
     }
 }
 impl Automation for LinuxInput {

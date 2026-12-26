@@ -2,19 +2,318 @@
 
 #include <flutter_linux/flutter_linux.h>
 #include <cmath>
+#include <cstdint>
+#include <limits>
+#include <string>
 #ifdef GDK_WINDOWING_X11
 #include <gdk/gdkx.h>
+#endif
+#ifdef GDK_WINDOWING_WAYLAND
+#include <gdk/gdkwayland.h>
 #endif
 
 #include "flutter/generated_plugin_registrant.h"
 #include "../../native/desktop_window_size.h"
 
+struct ArrowOverlay {
+  GtkWidget* window;
+  GtkWidget* area;
+  uint32_t* pixels;
+  cairo_surface_t* surface;
+  int stride;
+  int width;
+  int height;
+  int scale;
+  int offset_x;
+  int offset_y;
+  bool fullscreen;
+  ArrowOverlay()
+      : window(nullptr),
+        area(nullptr),
+        pixels(nullptr),
+        surface(nullptr),
+        stride(0),
+        width(0),
+        height(0),
+        scale(1),
+        offset_x(0),
+        offset_y(0),
+        fullscreen(false) {}
+};
+
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
+  ArrowOverlay* arrow_overlay;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
+
+namespace {
+constexpr int kMaxArrowSide = 8192;
+constexpr int64_t kMaxArrowPixels = 8000000;
+
+int FloorDivide(int value, int divisor) {
+  const int quotient = value / divisor;
+  return value < 0 && value % divisor != 0 ? quotient - 1 : quotient;
+}
+
+void ClearArrowImage(ArrowOverlay* overlay) {
+  if (overlay->surface) {
+    cairo_surface_destroy(overlay->surface);
+    overlay->surface = nullptr;
+  }
+  g_free(overlay->pixels);
+  overlay->pixels = nullptr;
+  overlay->stride = 0;
+  overlay->width = 0;
+  overlay->height = 0;
+}
+
+void MakeInputTransparent(GtkWidget* window) {
+  GdkWindow* native = gtk_widget_get_window(window);
+  if (!native) return;
+  cairo_region_t* empty = cairo_region_create();
+  gdk_window_input_shape_combine_region(native, empty, 0, 0);
+  cairo_region_destroy(empty);
+}
+
+gboolean ArrowOverlayDraw(GtkWidget*, cairo_t* cr, gpointer data) {
+  auto* overlay = static_cast<ArrowOverlay*>(data);
+  cairo_save(cr);
+  cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
+  cairo_set_source_rgba(cr, 0, 0, 0, 0);
+  cairo_paint(cr);
+  if (overlay->surface) {
+    cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
+    cairo_translate(cr, overlay->offset_x / static_cast<double>(overlay->scale),
+                    overlay->offset_y / static_cast<double>(overlay->scale));
+    cairo_scale(cr, 1.0 / overlay->scale, 1.0 / overlay->scale);
+    cairo_set_source_surface(cr, overlay->surface, 0, 0);
+    cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_NEAREST);
+    cairo_paint(cr);
+  }
+  cairo_restore(cr);
+  return TRUE;
+}
+
+void ArrowOverlayWindowDestroyed(GtkWidget*, gpointer data) {
+  auto* overlay = static_cast<ArrowOverlay*>(data);
+  overlay->window = nullptr;
+  overlay->area = nullptr;
+  ClearArrowImage(overlay);
+}
+
+void ArrowOverlayRealize(GtkWidget* widget, gpointer) {
+  MakeInputTransparent(widget);
+}
+
+bool EnsureArrowWindow(MyApplication* self, GtkWidget* owner, std::string* error) {
+  ArrowOverlay* overlay = self->arrow_overlay;
+  if (overlay->window) return true;
+  GdkScreen* screen = gtk_widget_get_screen(owner);
+  GdkVisual* visual = gdk_screen_get_rgba_visual(screen);
+  if (!visual || !gdk_screen_is_composited(screen)) {
+    *error = "The desktop compositor does not support transparent overlays";
+    return false;
+  }
+  GtkWidget* window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
+  gtk_window_set_screen(GTK_WINDOW(window), screen);
+  gtk_window_set_decorated(GTK_WINDOW(window), FALSE);
+  gtk_window_set_resizable(GTK_WINDOW(window), FALSE);
+  gtk_window_set_skip_taskbar_hint(GTK_WINDOW(window), TRUE);
+  gtk_window_set_skip_pager_hint(GTK_WINDOW(window), TRUE);
+  gtk_window_set_accept_focus(GTK_WINDOW(window), FALSE);
+  gtk_window_set_focus_on_map(GTK_WINDOW(window), FALSE);
+  gtk_window_set_keep_above(GTK_WINDOW(window), TRUE);
+  gtk_window_set_type_hint(GTK_WINDOW(window), GDK_WINDOW_TYPE_HINT_NOTIFICATION);
+  gtk_widget_set_can_focus(window, FALSE);
+  gtk_widget_set_app_paintable(window, TRUE);
+  gtk_widget_set_visual(window, visual);
+  GtkWidget* area = gtk_drawing_area_new();
+  g_signal_connect(area, "draw", G_CALLBACK(ArrowOverlayDraw), overlay);
+  gtk_container_add(GTK_CONTAINER(window), area);
+  overlay->window = window;
+  overlay->area = area;
+  overlay->fullscreen = false;
+#ifdef GDK_WINDOWING_WAYLAND
+  overlay->fullscreen = GDK_IS_WAYLAND_DISPLAY(gtk_widget_get_display(owner));
+#endif
+  g_signal_connect(window, "destroy", G_CALLBACK(ArrowOverlayWindowDestroyed), overlay);
+  g_signal_connect(window, "realize", G_CALLBACK(ArrowOverlayRealize), overlay);
+  return true;
+}
+
+void HideArrowOverlay(MyApplication* self) {
+  auto* overlay = self ? self->arrow_overlay : nullptr;
+  if (!overlay) return;
+  if (overlay->window) gtk_widget_hide(overlay->window);
+  ClearArrowImage(overlay);
+}
+
+void DestroyArrowOverlay(MyApplication* self) {
+  auto* overlay = self ? self->arrow_overlay : nullptr;
+  if (!overlay) return;
+  self->arrow_overlay = nullptr;
+  GtkWidget* window = overlay->window;
+  overlay->window = nullptr;
+  overlay->area = nullptr;
+  if (window) gtk_widget_destroy(window);
+  ClearArrowImage(overlay);
+  delete overlay;
+}
+
+bool UpdateArrowOverlay(MyApplication* self, GtkWidget* owner, int x, int y,
+                        int width, int height, int layer_alpha,
+                        const uint8_t* source, size_t source_length,
+                        std::string* error) {
+  if (width <= 0 || height <= 0 || width > kMaxArrowSide || height > kMaxArrowSide ||
+      static_cast<int64_t>(width) * height > kMaxArrowPixels) {
+    *error = "Invalid arrow overlay dimensions";
+    return false;
+  }
+  const size_t area = static_cast<size_t>(width) * static_cast<size_t>(height);
+  if (layer_alpha < 1 || layer_alpha > 255 || !source ||
+      source_length != area * 4) {
+    *error = "Invalid arrow overlay bitmap";
+    return false;
+  }
+  if (!EnsureArrowWindow(self, owner, error)) return false;
+  auto* overlay = self->arrow_overlay;
+  if (overlay->width != width || overlay->height != height || !overlay->surface) {
+    ClearArrowImage(overlay);
+    overlay->stride = cairo_format_stride_for_width(CAIRO_FORMAT_ARGB32, width);
+    overlay->pixels = static_cast<uint32_t*>(
+        g_try_malloc0_n(static_cast<size_t>(overlay->stride), static_cast<size_t>(height)));
+    if (!overlay->pixels) {
+      *error = "Cannot allocate arrow overlay bitmap";
+      return false;
+    }
+    overlay->surface = cairo_image_surface_create_for_data(
+        reinterpret_cast<unsigned char*>(overlay->pixels), CAIRO_FORMAT_ARGB32,
+        width, height, overlay->stride);
+    if (cairo_surface_status(overlay->surface) != CAIRO_STATUS_SUCCESS) {
+      ClearArrowImage(overlay);
+      *error = "Cannot create arrow overlay surface";
+      return false;
+    }
+    overlay->width = width;
+    overlay->height = height;
+  }
+  auto scaled = [layer_alpha](uint8_t channel) -> uint32_t {
+    return (static_cast<uint32_t>(channel) * static_cast<uint32_t>(layer_alpha) + 127) / 255;
+  };
+  for (int row = 0; row < height; ++row) {
+    auto* out = reinterpret_cast<uint32_t*>(
+        reinterpret_cast<unsigned char*>(overlay->pixels) + row * overlay->stride);
+    const uint8_t* in = source + static_cast<size_t>(row) * width * 4;
+    for (int column = 0; column < width; ++column) {
+      const uint8_t* pixel = in + column * 4;
+      const uint32_t alpha = scaled(pixel[3]);
+      const uint32_t red = scaled(pixel[0]);
+      const uint32_t green = scaled(pixel[1]);
+      const uint32_t blue = scaled(pixel[2]);
+      out[column] = (alpha << 24) | (red << 16) | (green << 8) | blue;
+    }
+  }
+  cairo_surface_mark_dirty(overlay->surface);
+
+  GdkDisplay* display = gtk_widget_get_display(owner);
+  GdkMonitor* monitor = gdk_display_get_primary_monitor(display);
+  if (!monitor) monitor = gdk_display_get_monitor(display, 0);
+  overlay->scale = monitor ? gdk_monitor_get_scale_factor(monitor) : 1;
+  if (overlay->scale < 1) overlay->scale = 1;
+  if (overlay->fullscreen) {
+    overlay->offset_x = x;
+    overlay->offset_y = y;
+    gtk_widget_show(overlay->area);
+    gtk_widget_show(overlay->window);
+    gtk_window_fullscreen(GTK_WINDOW(overlay->window));
+  } else {
+    const int logical_x = FloorDivide(x, overlay->scale);
+    const int logical_y = FloorDivide(y, overlay->scale);
+    overlay->offset_x = x - logical_x * overlay->scale;
+    overlay->offset_y = y - logical_y * overlay->scale;
+    const int logical_width =
+        (overlay->offset_x + width + overlay->scale - 1) / overlay->scale;
+    const int logical_height =
+        (overlay->offset_y + height + overlay->scale - 1) / overlay->scale;
+    gtk_widget_set_size_request(overlay->area, logical_width, logical_height);
+    gtk_widget_show(overlay->area);
+    gtk_widget_show(overlay->window);
+    gtk_window_resize(GTK_WINDOW(overlay->window), logical_width, logical_height);
+    gtk_window_move(GTK_WINDOW(overlay->window), logical_x, logical_y);
+  }
+  MakeInputTransparent(overlay->window);
+  gtk_window_set_keep_above(GTK_WINDOW(overlay->window), TRUE);
+  gtk_widget_queue_draw(overlay->area);
+  return true;
+}
+
+void HandleUpdateArrows(MyApplication* self, GtkWidget* owner, FlMethodCall* call,
+                        FlMethodResponse** response) {
+  FlValue* args = fl_method_call_get_args(call);
+  if (!args || fl_value_get_type(args) != FL_VALUE_TYPE_MAP) {
+    HideArrowOverlay(self);
+    *response = FL_METHOD_RESPONSE(fl_method_error_response_new(
+        "arrows", "Expected arrow overlay arguments", nullptr));
+    return;
+  }
+  auto field = [args](const char* key) -> FlValue* {
+    return fl_value_lookup_string(args, key);
+  };
+  FlValue* visible_value = field("visible");
+  if (!visible_value || fl_value_get_type(visible_value) != FL_VALUE_TYPE_BOOL) {
+    HideArrowOverlay(self);
+    *response = FL_METHOD_RESPONSE(fl_method_error_response_new(
+        "arrows", "Expected arrow visibility", nullptr));
+    return;
+  }
+  if (!fl_value_get_bool(visible_value)) {
+    HideArrowOverlay(self);
+    *response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+    return;
+  }
+  auto integer = [&field](const char* key, int64_t low, int64_t high,
+                          int* out) -> bool {
+    FlValue* value = field(key);
+    if (!value || fl_value_get_type(value) != FL_VALUE_TYPE_INT) return false;
+    const int64_t number = fl_value_get_int(value);
+    if (number < low || number > high) return false;
+    *out = static_cast<int>(number);
+    return true;
+  };
+  int x = 0, y = 0, width = 0, height = 0, layer_alpha = 0;
+  constexpr int64_t kIntMin = std::numeric_limits<int32_t>::min();
+  constexpr int64_t kIntMax = std::numeric_limits<int32_t>::max();
+  FlValue* pixels = field("pixels");
+  if (!integer("x", kIntMin, kIntMax, &x) || !integer("y", kIntMin, kIntMax, &y) ||
+      !integer("width", 1, kMaxArrowSide, &width) ||
+      !integer("height", 1, kMaxArrowSide, &height) ||
+      !integer("layer_alpha", 1, 255, &layer_alpha) || !pixels ||
+      fl_value_get_type(pixels) != FL_VALUE_TYPE_UINT8_LIST) {
+    HideArrowOverlay(self);
+    *response = FL_METHOD_RESPONSE(fl_method_error_response_new(
+        "arrows", "Invalid arrow overlay bitmap", nullptr));
+    return;
+  }
+  const size_t length = fl_value_get_length(pixels);
+  const uint8_t* bytes = fl_value_get_uint8_list(pixels);
+  std::string error;
+  if (!UpdateArrowOverlay(self, owner, x, y, width, height, layer_alpha, bytes,
+                          length, &error)) {
+    HideArrowOverlay(self);
+    *response = FL_METHOD_RESPONSE(fl_method_error_response_new(
+        "arrows", error.c_str(), nullptr));
+    return;
+  }
+  *response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+}
+
+void MainWindowDestroyed(GtkWidget*, gpointer data) {
+  DestroyArrowOverlay(MY_APPLICATION(data));
+}
+}  // namespace
 
 static void desktop_method_cb(FlMethodChannel*, FlMethodCall* call, gpointer user_data) {
   g_autoptr(FlMethodResponse) response = nullptr;
@@ -58,6 +357,13 @@ static void desktop_method_cb(FlMethodChannel*, FlMethodCall* call, gpointer use
       GtkWidget* bar = gtk_window_get_titlebar(GTK_WINDOW(window));
       if (bar && GTK_IS_HEADER_BAR(bar)) gtk_header_bar_set_title(GTK_HEADER_BAR(bar), title);
       response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+    }
+  } else if (g_strcmp0(fl_method_call_get_name(call), "updateArrows") == 0) {
+    auto* app = static_cast<MyApplication*>(g_object_get_data(G_OBJECT(user_data), "hxegine-app"));
+    if (!app || !app->arrow_overlay) {
+      response = FL_METHOD_RESPONSE(fl_method_error_response_new("arrows", "Arrow overlay unavailable", nullptr));
+    } else {
+      HandleUpdateArrows(app, GTK_WIDGET(user_data), call, &response);
     }
   } else if (g_strcmp0(fl_method_call_get_name(call), "returnTarget") != 0) {
     response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
@@ -170,6 +476,8 @@ static void my_application_activate(GApplication* application) {
   g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
   g_autoptr(FlMethodChannel) channel = fl_method_channel_new(
       fl_engine_get_binary_messenger(fl_view_get_engine(view)), "hxegine/desktop", FL_METHOD_CODEC(codec));
+  g_object_set_data(G_OBJECT(view), "hxegine-app", self);
+  g_signal_connect(window, "destroy", G_CALLBACK(MainWindowDestroyed), self);
   fl_method_channel_set_method_call_handler(channel, desktop_method_cb, view, nullptr);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
@@ -224,6 +532,7 @@ static void my_application_shutdown(GApplication* application) {
 // Implements GObject::dispose.
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
+  DestroyArrowOverlay(self);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
@@ -237,7 +546,9 @@ static void my_application_class_init(MyApplicationClass* klass) {
   G_OBJECT_CLASS(klass)->dispose = my_application_dispose;
 }
 
-static void my_application_init(MyApplication* self) {}
+static void my_application_init(MyApplication* self) {
+  self->arrow_overlay = new ArrowOverlay();
+}
 
 MyApplication* my_application_new() {
   // Set the program name to the application ID, which helps various systems

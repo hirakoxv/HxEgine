@@ -11,10 +11,10 @@ for the one-time engine/model download and optional update checks.
 
 - Local ONNX board detection from screen capture; no board images leave the device
 - Stockfish engine with configurable depth and screenshot delay
-- Maia-2 human mode with target rating from 400 to 2800 in 100-point steps (labels keep Under 1100 / 2000+)
+- Maia-2 human mode with any whole-number target rating from 100 to 3500 (slider 400–2800 in 100-point steps plus a custom Elo field; Maia maps into its trained bands)
 - Auto play, castling rights, drag or click move input
-- Live move arrows with percentages on Android, including while Auto analyzes your turn, drawn over the board without blocking input
-- Arrow customization on Android: one to three candidates in distinct colors, custom primary color, thickness, opacity and solid, dashed or outline lines
+- Live move arrows with percentages on desktop and Android, including while Auto analyzes your turn, drawn over the board without blocking input
+- Arrow customization: one to three candidates in distinct colors, custom primary color, thickness, opacity and solid, dashed or outline lines
 - Arrow style and human-like play controls also available inside the Android floating panel
 - Manual board calibration fallback in Diagnostics: board rectangle, fallback color, and corrected FEN when automatic detection or piece reading fails
 - Human-like play: complexity-aware randomized think delay, occasional longer pauses, time-control timing profiles, varied pointer/touch trajectories, optional performance/IPR and strong-move streak guards, and session rest breaks
@@ -47,20 +47,27 @@ Android and desktop CI are defined in
 ## Usage
 
 1. Choose Auto, White or Black.
-2. Select Stockfish or Maia and set depth or rating.
+2. Select Stockfish or Maia and set depth or rating. For Maia, drag the
+   slider or type any exact whole-number Elo from 100 to 3500 in **Custom Elo**
+   and press **Set**.
 3. Choose drag or click move mode and castling rights.
 4. On desktop press Play next move or enable Auto next moves. On Android share
    the display and use the floating controls. Tap **Arrows on / Arrows off** in the
-   floating panel (or **Live move arrows** in the app) to show Stockfish or Maia
-   candidates over the board on your turn, including while Auto is analyzing.
+   floating panel, or turn on **Live move arrows** in the app on any platform, to
+   show Stockfish or Maia candidates over the board on your turn, including while
+   Auto is analyzing. Desktop draws the arrows in a click-through always-on-top
+   overlay; Windows and macOS exclude it from screen capture, while Linux removes
+   its known pixels before board detection. On Linux Wayland the overlay is
+   best-effort fullscreen placement.
 
 While playing, `P` plays the next move, `A` toggles Auto, `Esc` stops and goes
 back to the color screen. `←` / `→` change depth (Stockfish) or rating (Maia).
 
-On Android, **Arrow style** under the settings controls candidate count, line
-style, thickness, opacity and color (presets or a custom hex value). The same
-**Arrow style** and **Human-like play** sections are available directly in the
-floating panel by tapping their summary rows. When multiple candidates are
+**Arrow style** under the settings controls candidate
+count, line style, thickness, opacity and color (presets or a custom hex value)
+on every platform. The same **Arrow style** and **Human-like play** sections are
+available directly in the Android floating panel by tapping their summary rows.
+When multiple candidates are
 shown, the first arrow keeps your chosen color while the second and third use
 contrasting fixed colors (with matching percentage-label borders) so each
 percentage is easy to attribute. **Human-like play** adds a complexity-aware randomized think
@@ -69,10 +76,13 @@ and variable pointer/touch timing and trajectories on top of either engine.
 Its **Performance guard (IPR)** keeps measured move quality near the chosen Maia
 target Elo, the **strong-move streak guard** loosens play after a run of best
 moves, and the optional **session rest** settings take a short break after a
-chosen number of finished games. Maia's target rating slider covers 400 to 2800;
-the displayed label still clamps to Under 1100 and 2000+ at Maia's outer rating
-bands. These controls reduce machine-like timing and move-choice signals, but
-cannot guarantee bypassing any chess site's anti-cheat system.
+chosen number of finished games. Maia's target rating slider covers 400 to 2800,
+and the **Custom Elo** field accepts any whole number from 100 to 3500. Maia-2
+itself has eleven trained rating bands, so ratings below 1100 use its under-1100
+band, 1100–1999 map into 100-point bands, and 2000–3500 use its 2000+ band;
+`←` / `→` step the rating in 100-point increments. These controls reduce
+machine-like timing and move-choice signals, but cannot guarantee bypassing any
+chess site's anti-cheat system.
 
 If automatic detection picks the wrong board area, or piece reading fails, open
 **Diagnostics / logs** in the help menu and expand **Manual calibration**. Enter

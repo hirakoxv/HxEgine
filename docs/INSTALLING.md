@@ -51,6 +51,8 @@ It is one universal app for Apple Silicon and Intel Macs on macOS 11 Big Sur or 
    - **Accessibility**, so it can move the mouse and play the move.
 5. Open a visible 2D board on your main display, choose your color and start Play or Auto on your turn. See [first game](#first-game).
 
+On macOS, live move arrows draw in a click-through borderless overlay above the board and are excluded from screen capture. If you want a different Maia rating, type any exact whole number from 100 to 3500 in **Custom Elo** and press **Set**; ratings outside Maia's trained bands still map to its nearest outer band inside the model.
+
 Limits on macOS: only the main display is read; the pointer does not return to the Play button after a move; and every new build may need the two permissions granted again because the app is ad-hoc signed. Settings live in `~/Library/Application Support/HxEgine` and logs in `~/Library/Logs/HxEgine`.
 
 ## Linux x64
@@ -125,8 +127,8 @@ chmod +x hxegine
 
 Keep `lib/`, `data/`, the model and licenses beside the executable. GTK3 and the platform's standard C/C++ runtime libraries must be available. The folder must be writable for first-launch Stockfish setup. Use a package built for your architecture; the current documented desktop artifact is x64.
 
-- **X11:** the session must provide XTEST input. Start with the board on the primary monitor.
-- **wlroots Wayland:** install `grim` and use a compositor exposing screencopy plus `zwlr_virtual_pointer_manager_v1`. On Arch, `sudo pacman -S --needed grim` installs the capture helper. Keep the normal Wayland session environment.
+- **X11:** the session must provide XTEST input. Start with the board on the primary monitor. Live move arrows use a transparent click-through overlay positioned on X11; its pixels are removed from captured frames before detection.
+- **wlroots Wayland:** install `grim` and use a compositor exposing screencopy plus `zwlr_virtual_pointer_manager_v1`. On Arch, `sudo pacman -S --needed grim` installs the capture helper. Keep the normal Wayland session environment. The live-arrow overlay uses best-effort fullscreen placement because GTK3 cannot position top-level windows without layer-shell support.
 - **GNOME/KDE Wayland:** portal capture/control is not implemented. Use a supported session; successful installation alone does not establish automation support.
 
 On first launch, let Stockfish setup complete. For an offline setup, place a compatible executable named `stockfish` beside `hxegine` and make that engine executable. Preserve its license/source information.
@@ -206,7 +208,9 @@ Keep the whole 2D board visible and clear of the app/overlay. Choose the side yo
 
 The model is included on every platform. Desktop downloads Stockfish only when absent; Android packages its engine/network. Capture, detection and analysis work locally after setup.
 
-**Maia (human-like play).** The Maia model is not included in any package. It downloads once (42 MB) the first time you choose **Maia**, and its checksum is checked. If you only use Stockfish, nothing extra is downloaded. Where it is stored:
+**Live move arrows (desktop and Android).** Turn on **Live move arrows** in the setup or playing controls (on Android also **Arrows on** in the floating panel) to show up to three Stockfish or Maia candidate arrows with percentages over the board on your turn, including while Auto analyzes your move. On desktop the overlay is click-through and always on top: Windows and macOS exclude it from screen capture, Linux removes its known pixels before detection, and Linux Wayland placement is best-effort fullscreen. **Arrow style** controls candidate count, color, line style, thickness and opacity on every platform. Arrows hide on the opponent's turn and after a move.
+
+**Maia (human-like play).** The Maia model is not included in any package. It downloads once (42 MB) the first time you choose **Maia**, and its checksum is checked. If you only use Stockfish, nothing extra is downloaded. The rating slider covers 400–2800 in 100-point steps; **Custom Elo** accepts any whole number from 100 to 3500 on all platforms, while Maia maps the value into its trained bands (under 1100, 100-point bands up to 1999, 2000+). Where it is stored:
 
 | Platform | Location |
 | --- | --- |

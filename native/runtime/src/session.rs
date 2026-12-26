@@ -13,7 +13,13 @@ use crate::{
     resources,
     vision::{BoardReader, OnnxPredictor},
 };
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(
+    windows,
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "android",
+    test
+))]
 use hxegine_core::board::fen_to_list;
 use hxegine_core::{
     board::BoardGeometry,
@@ -27,10 +33,20 @@ use hxegine_core::{
     state::GameState,
     Color,
 };
-#[cfg(target_os = "android")]
+#[cfg(any(
+    windows,
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "android"
+))]
 use hxegine_core::{detection::bottom_color, fen::update_fen_castling_rights};
 use serde_json::{json, Value};
-#[cfg(target_os = "android")]
+#[cfg(any(
+    windows,
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "android"
+))]
 use std::time::Duration;
 use std::{
     path::PathBuf,
@@ -96,21 +112,48 @@ fn live_json(live: &LiveHint, arrow_count: usize) -> Value {
         "score": score(live.score),
         "candidates": candidates,
         "arrows": arrows,
+        "source": {
+            "x": live.source.x,
+            "y": live.source.y,
+            "width": live.source.width,
+            "height": live.source.height,
+        },
+        "board": board_json(live),
+    })
+}
+fn board_json(live: &LiveHint) -> Value {
+    let [left, top, right, bottom] =
+        crate::telemetry::board_rect(live.geometry, live.source.width, live.source.height);
+    json!({
+        "x": live.source.x.saturating_add(left),
+        "y": live.source.y.saturating_add(top),
+        "width": right.saturating_sub(left),
+        "height": bottom.saturating_sub(top),
     })
 }
 /// Tracks whose turn it is between sampled boards while arrows run without move history.
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(
+    windows,
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "android",
+    test
+))]
 #[derive(Default)]
 struct LiveTracker {
     placement: Option<String>,
     turn: Option<Color>,
     player: Option<Color>,
-    /// Only the Android live worker caches the last analyzed placement; desktop tests
-    /// exercise turn tracking without a live worker.
-    #[cfg(target_os = "android")]
+    /// Caches the last analyzed placement so unchanged boards skip a second search.
     analyzed: Option<String>,
 }
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(
+    windows,
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "android",
+    test
+))]
 impl LiveTracker {
     fn reset(&mut self) {
         *self = Self::default();
@@ -144,16 +187,20 @@ impl LiveTracker {
         self.player = Some(player);
         turn
     }
-    #[cfg(target_os = "android")]
     fn already_analyzed(&self, fen: &str) -> bool {
         self.analyzed.as_deref() == fen.split_whitespace().next()
     }
-    #[cfg(target_os = "android")]
     fn mark_analyzed(&mut self, fen: &str) {
         self.analyzed = Some(fen.split_whitespace().next().unwrap_or("").to_owned());
     }
 }
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(
+    windows,
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "android",
+    test
+))]
 fn opposite(color: Color) -> Color {
     if color == Color::White {
         Color::Black
@@ -161,7 +208,13 @@ fn opposite(color: Color) -> Color {
         Color::White
     }
 }
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(
+    windows,
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "android",
+    test
+))]
 fn same_side(piece: char, color: Color) -> bool {
     match color {
         Color::White => piece.is_ascii_uppercase(),
@@ -170,7 +223,13 @@ fn same_side(piece: char, color: Color) -> bool {
 }
 /// True when the placement change is exactly one move by `mover` (including castling,
 /// promotion and en passant). Two plies by both sides normally change more squares.
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(
+    windows,
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "android",
+    test
+))]
 fn single_move_by(previous: &str, current: &str, mover: Color) -> bool {
     let (Ok(before), Ok(after)) = (fen_to_list(previous), fen_to_list(current)) else {
         return false;
@@ -255,7 +314,12 @@ fn single_move_by(previous: &str, current: &str, mover: Color) -> bool {
         _ => false,
     }
 }
-#[cfg(target_os = "android")]
+#[cfg(any(
+    windows,
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "android"
+))]
 #[derive(Clone, Copy, PartialEq)]
 struct LiveKey {
     generation: u64,
@@ -268,7 +332,12 @@ struct LiveKey {
     queenside: bool,
     reset: u64,
 }
-#[cfg(target_os = "android")]
+#[cfg(any(
+    windows,
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "android"
+))]
 fn live_key(s: &State, generation: u64) -> LiveKey {
     LiveKey {
         generation,
@@ -282,7 +351,12 @@ fn live_key(s: &State, generation: u64) -> LiveKey {
         reset: s.live_reset,
     }
 }
-#[cfg(target_os = "android")]
+#[cfg(any(
+    windows,
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "android"
+))]
 fn live_ready(s: &State) -> bool {
     !s.busy
         && s.engine_ready
@@ -291,15 +365,30 @@ fn live_ready(s: &State) -> bool {
         && (s.game.color_indicator.is_some() || s.auto_color)
         && (!s.human || s.human_ready)
 }
-#[cfg(target_os = "android")]
+#[cfg(any(
+    windows,
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "android"
+))]
 enum LiveOutcome {
     Hint(LiveHint),
     Unchanged,
     Skip,
 }
-#[cfg(target_os = "android")]
+#[cfg(any(
+    windows,
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "android"
+))]
 const LIVE_INTERVAL: Duration = Duration::from_millis(650);
-#[cfg(target_os = "android")]
+#[cfg(any(
+    windows,
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "android"
+))]
 const LIVE_DEPTH_CAP: u32 = 12;
 #[cfg(any(
     windows,
@@ -318,7 +407,12 @@ fn wait_for_rest(cancelled: &AtomicBool, seconds: f64) -> bool {
     }
     !cancelled.load(Ordering::Acquire)
 }
-#[cfg(target_os = "android")]
+#[cfg(any(
+    windows,
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "android"
+))]
 fn live_sleep(cancel: &AtomicBool, duration: Duration) {
     let deadline = Instant::now() + duration;
     while !cancel.load(Ordering::Acquire) {
@@ -343,12 +437,11 @@ struct State {
     auto_mode: bool,
     /// Find the player's color from the board on the next Play or Auto.
     auto_color: bool,
-    /// Realtime move arrows over the captured board (Android overlay).
+    /// Realtime move arrows over the captured board (Android and desktop overlays).
     show_arrows: bool,
     /// Latest live evaluation of the captured board, separate from a move operation.
     live: Option<LiveHint>,
     /// Resets the live turn tracker when the user explicitly starts over.
-    #[cfg(target_os = "android")]
     live_reset: u64,
     history_valid: bool,
     input_in_flight: bool,
@@ -380,7 +473,6 @@ impl Default for State {
             auto_color: false,
             show_arrows: true,
             live: None,
-            #[cfg(target_os = "android")]
             live_reset: 0,
             history_valid: false,
             input_in_flight: false,
@@ -635,11 +727,10 @@ impl Session {
                 .filter(|n| {
                     (u64::from(crate::maia::MIN_RATING)..=u64::from(crate::maia::MAX_RATING))
                         .contains(n)
-                        && n % 100 == 0
                 })
                 .ok_or_else(|| {
                     format!(
-                        "Rating must be {} to {} in steps of 100",
+                        "Rating must be a whole number from {} to {}",
                         crate::maia::MIN_RATING,
                         crate::maia::MAX_RATING
                     )
@@ -819,7 +910,6 @@ impl Session {
                 .filter(|n| n.is_finite() && (0.0..=MAX_REST_SECONDS).contains(n))
                 .ok_or("Rest seconds must be between 0 and 120")?;
         }
-        #[cfg(target_os = "android")]
         let starts_over = args.get("color").is_some();
         if let Some(value) = args.get("color") {
             // "auto" also starts over, so New game finds the color again.
@@ -853,7 +943,6 @@ impl Session {
             s.analysis = None;
             s.live = None;
         }
-        #[cfg(target_os = "android")]
         if starts_over {
             s.live_reset = s.live_reset.wrapping_add(1);
             s.live = None;
@@ -918,7 +1007,12 @@ impl Session {
             s.status = "Capture stopped; reconnect to continue".into();
             s.error = Some(reason.chars().take(512).collect());
         }
-        #[cfg(target_os = "android")]
+        #[cfg(any(
+            windows,
+            target_os = "linux",
+            target_os = "macos",
+            target_os = "android"
+        ))]
         self.interrupt_live_worker();
     }
     fn launch(
@@ -949,7 +1043,12 @@ impl Session {
         if let Some(old) = slot.take() {
             let _ = old.join();
         }
-        #[cfg(target_os = "android")]
+        #[cfg(any(
+            windows,
+            target_os = "linux",
+            target_os = "macos",
+            target_os = "android"
+        ))]
         self.interrupt_live_worker();
         let session = self.clone();
         log::info!(target:"session","Starting {operation} generation {id}");
@@ -986,7 +1085,12 @@ impl Session {
                 }
                 state.operation = None;
                 drop(state);
-                #[cfg(target_os = "android")]
+                #[cfg(any(
+                    windows,
+                    target_os = "linux",
+                    target_os = "macos",
+                    target_os = "android"
+                ))]
                 session.ensure_live_worker();
             }) {
             Ok(worker) => {
@@ -999,7 +1103,12 @@ impl Session {
                 state.auto_mode = false;
                 state.operation = None;
                 drop(state);
-                #[cfg(target_os = "android")]
+                #[cfg(any(
+                    windows,
+                    target_os = "linux",
+                    target_os = "macos",
+                    target_os = "android"
+                ))]
                 self.ensure_live_worker();
                 Err(error.to_string())
             }
@@ -1105,7 +1214,12 @@ impl Session {
                     state.status = "Stockfish ready".into();
                     state.download = None;
                 }
-                #[cfg(target_os = "android")]
+                #[cfg(any(
+                    windows,
+                    target_os = "linux",
+                    target_os = "macos",
+                    target_os = "android"
+                ))]
                 session.ensure_live_worker();
                 if with_capture {
                     session.load_capture(id, &args)?;
@@ -1154,12 +1268,22 @@ impl Session {
         state.capture_ready = true;
         state.status = "Ready to play".into();
         drop(state);
-        #[cfg(target_os = "android")]
+        #[cfg(any(
+            windows,
+            target_os = "linux",
+            target_os = "macos",
+            target_os = "android"
+        ))]
         self.ensure_live_worker();
         Ok(())
     }
     /// Stops an in-flight live sample before a Play/Auto/initialization operation takes over.
-    #[cfg(target_os = "android")]
+    #[cfg(any(
+        windows,
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "android"
+    ))]
     fn interrupt_live_worker(&self) {
         if let Some((cancel, worker)) = lock(&self.live_worker).take() {
             cancel.store(true, Ordering::Release);
@@ -1167,7 +1291,12 @@ impl Session {
         }
     }
     /// Realtime arrows use a separate worker from move execution; it only reads the display.
-    #[cfg(target_os = "android")]
+    #[cfg(any(
+        windows,
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "android"
+    ))]
     fn ensure_live_worker(self: &Arc<Self>) {
         let mut slot = lock(&self.live_worker);
         if let Some((cancel, worker)) = slot.as_ref() {
@@ -1213,12 +1342,22 @@ impl Session {
                 drop(worker);
             }
         } else {
-            #[cfg(target_os = "android")]
+            #[cfg(any(
+                windows,
+                target_os = "linux",
+                target_os = "macos",
+                target_os = "android"
+            ))]
             self.ensure_live_worker();
         }
         Ok(())
     }
-    #[cfg(target_os = "android")]
+    #[cfg(any(
+        windows,
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "android"
+    ))]
     fn live_loop(self: &Arc<Self>, cancel: Arc<AtomicBool>) {
         let mut tracker = LiveTracker::default();
         let mut key: Option<LiveKey> = None;
@@ -1291,7 +1430,12 @@ impl Session {
             live_sleep(&cancel, LIVE_INTERVAL);
         }
     }
-    #[cfg(target_os = "android")]
+    #[cfg(any(
+        windows,
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "android"
+    ))]
     fn live_sample(
         &self,
         cancel: &AtomicBool,
@@ -1410,7 +1554,7 @@ impl Session {
                 Err(_) => return Ok(LiveOutcome::Skip),
             };
             let engine = engine.as_mut().ok_or("Engine is unavailable")?;
-            let depth = settings.depth.min(LIVE_DEPTH_CAP).max(1);
+            let depth = settings.depth.clamp(1, LIVE_DEPTH_CAP);
             let analysis = engine
                 .get_best_move(depth, &fen, cancel, |_, _| {})
                 .map_err(|e| e.to_string())?;
@@ -1933,6 +2077,7 @@ impl Session {
         if self.closed.swap(true, Ordering::AcqRel) {
             return;
         }
+        crate::desktop::clear_arrow_layer();
         self.stop();
         let live = lock(&self.live_worker).take();
         if let Some((cancel, _)) = &live {
@@ -2460,6 +2605,14 @@ mod tests {
         assert_eq!(arrow["y1"].as_f64(), Some(770.0));
         assert_eq!(arrow["x2"].as_f64(), Some(-540.0));
         assert_eq!(arrow["y2"].as_f64(), Some(610.0));
+        assert_eq!(live["source"]["x"], -1000);
+        assert_eq!(live["source"]["y"], 200);
+        assert_eq!(live["source"]["width"], 1920);
+        assert_eq!(live["source"]["height"], 1080);
+        assert_eq!(live["board"]["x"], -900);
+        assert_eq!(live["board"]["y"], 250);
+        assert_eq!(live["board"]["width"], 640);
+        assert_eq!(live["board"]["height"], 640);
         session.set_arrows(false).unwrap();
         let snapshot = session.snapshot();
         assert_eq!(snapshot["show_arrows"], false);
@@ -2625,7 +2778,7 @@ mod tests {
 
         session
             .configure(&json!({
-                "rating": 400,
+                "rating": 1550,
                 "humanize": true,
                 "elo_guard": false,
                 "time_control": "rapid",
@@ -2635,19 +2788,23 @@ mod tests {
             }))
             .unwrap();
         let snapshot = session.snapshot();
-        assert_eq!(snapshot["rating"], 400);
+        assert_eq!(snapshot["rating"], 1550);
         assert_eq!(snapshot["elo_guard"], false);
         assert_eq!(snapshot["time_control"], "rapid");
         assert_eq!(snapshot["streak_guard"], 12);
         assert_eq!(snapshot["rest_after_games"], 3);
         assert_eq!(snapshot["rest_seconds"], 45.0);
 
-        session.configure(&json!({"rating": 2800})).unwrap();
-        assert_eq!(session.snapshot()["rating"], 2800);
+        for rating in [100, 400, 1550, 2800, 3500] {
+            session.configure(&json!({"rating": rating})).unwrap();
+            assert_eq!(session.snapshot()["rating"], rating);
+        }
         for invalid in [
-            json!({"rating": 300}),
-            json!({"rating": 1550}),
-            json!({"rating": 2900}),
+            json!({"rating": 99}),
+            json!({"rating": 3501}),
+            json!({"rating": 1550.5}),
+            json!({"rating": "1500"}),
+            json!({"rating": 0}),
             json!({"elo_guard": "yes"}),
             json!({"time_control": "hyper"}),
             json!({"streak_guard": 21}),

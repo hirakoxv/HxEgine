@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:typed_data';
 
 typedef _AllocNative = Pointer<Uint8> Function(UintPtr);
 typedef _Alloc = Pointer<Uint8> Function(int);
@@ -10,6 +11,24 @@ typedef _FreeInputNative = Void Function(Pointer<Uint8>, UintPtr);
 typedef _FreeInput = void Function(Pointer<Uint8>, int);
 typedef _FreeResponseNative = Void Function(Pointer<Uint8>);
 typedef _FreeResponse = void Function(Pointer<Uint8>);
+typedef _ArrowLayerNative = Int32 Function(
+  Uint64,
+  Int32,
+  Int32,
+  Uint32,
+  Uint32,
+  Pointer<Uint8>,
+  UintPtr,
+);
+typedef _ArrowLayer = int Function(
+  int,
+  int,
+  int,
+  int,
+  int,
+  Pointer<Uint8>,
+  int,
+);
 
 /// Memory for both buffers is allocated/freed by the same Rust library.
 class NativeClient {
@@ -26,6 +45,8 @@ class NativeClient {
       .lookupFunction<_FreeResponseNative, _FreeResponse>(
         'hxegine_free_response',
       );
+  late final _ArrowLayer _arrowLayer = _library
+      .lookupFunction<_ArrowLayerNative, _ArrowLayer>('hxegine_arrow_layer');
 
   NativeClient(this.path);
   factory NativeClient.discover() {
@@ -50,6 +71,46 @@ class NativeClient {
     throw StateError(
       'HxEgine native library is missing. Build the Rust runtime first.',
     );
+  }
+
+  /// Publishes sparse overlay pixels (local index + translucent ARGB pairs) so Linux
+  /// capture can restore the covered board pixels before detection.
+  void setArrowLayer({
+    required int session,
+    required int x,
+    required int y,
+    required int width,
+    required int height,
+    required Uint32List pairs,
+  }) {
+    final bytes = pairs.buffer.asUint8List(
+      pairs.offsetInBytes,
+      pairs.lengthInBytes,
+    );
+    Pointer<Uint8> input = nullptr;
+    if (bytes.isNotEmpty) {
+      input = _alloc(bytes.length);
+      if (input == nullptr) {
+        throw StateError('Arrow layer is too large to allocate');
+      }
+      input.asTypedList(bytes.length).setAll(0, bytes);
+    }
+    try {
+      final code = _arrowLayer(
+        session,
+        x,
+        y,
+        width,
+        height,
+        input,
+        bytes.length,
+      );
+      if (code != 0) {
+        throw StateError('Native arrow layer was rejected ($code)');
+      }
+    } finally {
+      if (input != nullptr) _freeInput(input, bytes.length);
+    }
   }
 
   Map<String, dynamic> request(Map<String, dynamic> command) {

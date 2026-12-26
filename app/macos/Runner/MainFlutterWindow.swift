@@ -6,6 +6,8 @@ class MainFlutterWindow: NSWindow {
   /// The app that was in front before HxEgine, normally the browser with the board.
   private weak var boardApp: NSRunningApplication?
   private var activationObserver: NSObjectProtocol?
+  private var arrowWindow: NSWindow?
+  private var arrowLayer: CALayer?
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
@@ -39,6 +41,8 @@ class MainFlutterWindow: NSWindow {
       case "returnTarget":
         // Returning the pointer to the Play button is not implemented on macOS yet.
         result(nil)
+      case "updateArrows":
+        self?.updateArrows(call.arguments, result: result)
       default:
         result(FlutterMethodNotImplemented)
       }
@@ -129,6 +133,173 @@ class MainFlutterWindow: NSWindow {
     waitForActivation(of: app, deadline: Date().addingTimeInterval(0.25), result: result)
   }
 
+  /// Live arrows are rendered to an RGBA crop by Dart and shown in a click-through
+  /// borderless window above the board. Coordinates arrive in capture pixels on the
+  /// main display and are converted to Cocoa points here.
+  private func updateArrows(_ arguments: Any?, result: FlutterResult) {
+    guard let args = arguments as? [String: Any] else {
+      hideArrowOverlay()
+      result(FlutterError(code: "arrows", message: "Expected arrow overlay arguments", details: nil))
+      return
+    }
+    guard let visible = args["visible"] as? Bool else {
+      hideArrowOverlay()
+      result(FlutterError(code: "arrows", message: "Expected arrow visibility", details: nil))
+      return
+    }
+    if !visible {
+      hideArrowOverlay()
+      result(nil)
+      return
+    }
+    guard let x = intArgument(args["x"]), let y = intArgument(args["y"]),
+          let width = intArgument(args["width"]), let height = intArgument(args["height"]),
+          let layerAlpha = intArgument(args["layer_alpha"]),
+          x >= Int(Int32.min), x <= Int(Int32.max),
+          y >= Int(Int32.min), y <= Int(Int32.max),
+          width > 0, height > 0, width <= 8192, height <= 8192,
+          width * height <= 8_000_000,
+          layerAlpha >= 1, layerAlpha <= 255,
+          let typed = args["pixels"] as? FlutterStandardTypedData else {
+      hideArrowOverlay()
+      result(FlutterError(code: "arrows", message: "Invalid arrow overlay bitmap", details: nil))
+      return
+    }
+    let bytes = typed.data
+    guard bytes.count == width * height * 4 else {
+      hideArrowOverlay()
+      result(FlutterError(code: "arrows", message: "Invalid arrow overlay bitmap", details: nil))
+      return
+    }
+    let sourceWidth = intArgument(args["source_width"]) ?? 0
+    let sourceHeight = intArgument(args["source_height"]) ?? 0
+    let screen = NSScreen.screens.first(where: { $0.frame.origin == .zero }) ?? NSScreen.main
+    guard let screen else {
+      hideArrowOverlay()
+      result(FlutterError(code: "arrows", message: "No display for arrow overlay", details: nil))
+      return
+    }
+    let backing = screen.backingScaleFactor > 0 ? screen.backingScaleFactor : 1
+    let scaleX = sourceWidth > 0 ? CGFloat(sourceWidth) / screen.frame.width : backing
+    let scaleY = sourceHeight > 0 ? CGFloat(sourceHeight) / screen.frame.height : backing
+    guard scaleX.isFinite, scaleY.isFinite, scaleX > 0, scaleY > 0 else {
+      hideArrowOverlay()
+      result(FlutterError(code: "arrows", message: "Invalid display scale", details: nil))
+      return
+    }
+    let pointWidth = CGFloat(width) / scaleX
+    let pointHeight = CGFloat(height) / scaleY
+    let pointX = screen.frame.minX + CGFloat(x) / scaleX
+    let pointY = screen.frame.minY + screen.frame.height
+      - (CGFloat(y) + CGFloat(height)) / scaleY
+
+    var scaled = [UInt8](repeating: 0, count: bytes.count)
+    bytes.withUnsafeBytes { raw in
+      guard let input = raw.bindMemory(to: UInt8.self).baseAddress else { return }
+      scaled.withUnsafeMutableBufferPointer { output in
+        guard let destination = output.baseAddress else { return }
+        let alpha = UInt32(layerAlpha)
+        for index in 0..<bytes.count {
+          destination[index] = UInt8((UInt32(input[index]) * alpha + 127) / 255)
+        }
+      }
+    }
+    let data = Data(scaled)
+    guard let provider = CGDataProvider(data: data as CFData),
+          let image = CGImage(
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bitsPerPixel: 32,
+            bytesPerRow: width * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue),
+            provider: provider,
+            decode: nil,
+            shouldInterpolate: false,
+            intent: .defaultIntent) else {
+      hideArrowOverlay()
+      result(FlutterError(code: "arrows", message: "Cannot build arrow overlay image", details: nil))
+      return
+    }
+
+    let window = arrowOverlayWindow()
+    let layer = arrowOverlayLayer(in: window)
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    window.setFrame(
+      NSRect(x: pointX, y: pointY, width: pointWidth, height: pointHeight),
+      display: true)
+    layer.contentsScale = scaleX
+    layer.bounds = CGRect(x: 0, y: 0, width: pointWidth, height: pointHeight)
+    layer.contents = image
+    layer.setNeedsDisplay()
+    CATransaction.commit()
+    window.orderFrontRegardless()
+    result(nil)
+  }
+
+  private func intArgument(_ value: Any?) -> Int? {
+    if let int = value as? Int { return int }
+    if let number = value as? NSNumber {
+      let double = number.doubleValue
+      if !double.isFinite || double != double.rounded() { return nil }
+      return number.intValue
+    }
+    return nil
+  }
+
+  private func arrowOverlayWindow() -> NSWindow {
+    if let window = arrowWindow { return window }
+    let window = NSWindow(
+      contentRect: .zero,
+      styleMask: [.borderless],
+      backing: .buffered,
+      defer: false)
+    window.isOpaque = false
+    window.backgroundColor = .clear
+    window.hasShadow = false
+    window.ignoresMouseEvents = true
+    window.hidesOnDeactivate = false
+    window.isMovable = false
+    window.isReleasedWhenClosed = false
+    window.animationBehavior = .none
+    window.isExcludedFromWindowsMenu = true
+    window.acceptsMouseMovedEvents = false
+    window.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1)
+    window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+    // Exclude the overlay from screen capture, matching the Windows implementation.
+    // Linux capture strips the overlay pixels in Rust instead.
+    window.sharingType = .none
+    let view = NSView(frame: .zero)
+    view.wantsLayer = true
+    view.layer?.backgroundColor = NSColor.clear.cgColor
+    window.contentView = view
+    arrowWindow = window
+    return window
+  }
+
+  private func arrowOverlayLayer(in window: NSWindow) -> CALayer {
+    if let layer = arrowLayer { return layer }
+    let layer = CALayer()
+    layer.backgroundColor = NSColor.clear.cgColor
+    layer.contentsGravity = .resize
+    layer.magnificationFilter = .nearest
+    layer.minificationFilter = .nearest
+    layer.isGeometryFlipped = false
+    window.contentView?.layer = layer
+    arrowLayer = layer
+    return layer
+  }
+
+  private func hideArrowOverlay() {
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    arrowLayer?.contents = nil
+    CATransaction.commit()
+    arrowWindow?.orderOut(nil)
+  }
+
   /// During engine setup the window shrinks to the setup panel's height.
   private func setupWindow(_ arguments: Any?, result: FlutterResult) {
     guard let args = arguments as? [String: Any],
@@ -142,5 +313,13 @@ class MainFlutterWindow: NSWindow {
     self.contentMinSize = NSSize(width: 360, height: enabled ? CGFloat(height) : 480)
     self.setContentSize(size)
     result(nil)
+  }
+  deinit {
+    if let observer = activationObserver {
+      NSWorkspace.shared.notificationCenter.removeObserver(observer)
+    }
+    hideArrowOverlay()
+    arrowWindow = nil
+    arrowLayer = nil
   }
 }
