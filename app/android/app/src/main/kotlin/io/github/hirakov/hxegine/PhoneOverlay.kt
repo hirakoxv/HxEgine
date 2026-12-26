@@ -18,11 +18,45 @@ import android.widget.Button
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.SeekBar
 import android.widget.TextView
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+internal fun arrowThicknessAt(progress: Int): Double =
+    ((0.6 + progress.coerceIn(0, 14) * 0.1) * 10.0).roundToInt() / 10.0
+
+internal fun arrowThicknessProgress(value: Double): Int =
+    ((value.coerceIn(0.6, 2.0) - 0.6) * 10.0).roundToInt().coerceIn(0, 14)
+
+internal fun arrowOpacityAt(progress: Int): Double =
+    ((0.2 + progress.coerceIn(0, 8) * 0.1) * 10.0).roundToInt() / 10.0
+
+internal fun arrowOpacityProgress(value: Double): Int =
+    ((value.coerceIn(0.2, 1.0) - 0.2) * 10.0).roundToInt().coerceIn(0, 8)
+
+internal fun humanDelayAt(progress: Int): Double = progress.coerceIn(0, 150) / 10.0
+
+internal fun humanDelayProgress(seconds: Double): Int =
+    (seconds.coerceIn(0.0, 15.0) * 10.0).roundToInt().coerceIn(0, 150)
+
+internal fun humanFractionAt(progress: Int): Double = progress.coerceIn(0, 20) / 20.0
+
+internal fun humanFractionProgress(value: Double): Int =
+    (value.coerceIn(0.0, 1.0) * 20.0).roundToInt().coerceIn(0, 20)
+
+/** Keeps the think-delay pair ordered when either slider crosses the other. */
+internal fun humanDelayPair(changedMin: Boolean, value: Double, other: Double): Pair<Double, Double> {
+    val changed = value.coerceIn(0.0, 15.0)
+    val existing = other.coerceIn(0.0, 15.0)
+    return if (changedMin) {
+        if (changed > existing) changed to changed else changed to existing
+    } else {
+        if (changed < existing) changed to changed else existing to changed
+    }
+}
 
 /** A small native window; the full Flutter dashboard remains the settings surface. */
 class PhoneOverlay(private val service: AccessibilityService) {
@@ -46,6 +80,8 @@ class PhoneOverlay(private val service: AccessibilityService) {
             BitmapFactory.Options().apply {inSampleSize=4}))
     }
     private val stopIcon by lazy {service.getDrawable(R.drawable.ic_overlay_stop)}
+    private var arrowSectionExpanded = preferences.getBoolean("arrow_section", false)
+    private var humanSectionExpanded = preferences.getBoolean("human_section", false)
     private var identity: TextView? = null
     private var side: Button? = null
     private var title: TextView? = null
@@ -53,6 +89,42 @@ class PhoneOverlay(private val service: AccessibilityService) {
     private var auto: Button? = null
     private var stop: Button? = null
     private var arrowsButton: Button? = null
+    private var arrowHeader: LinearLayout? = null
+    private var arrowSummary: TextView? = null
+    private var arrowIndicator: TextView? = null
+    private var arrowBody: LinearLayout? = null
+    private var arrowCountButtons: List<Pair<Int, Button>> = emptyList()
+    private var arrowStyleButtons: List<Pair<String, Button>> = emptyList()
+    private var arrowColorSwatches: List<ColorSwatch> = emptyList()
+    private data class ColorSwatch(val hex: String, val name: String, val color: Int, val view: View)
+    private var arrowThicknessBar: SeekBar? = null
+    private var arrowThicknessValue: TextView? = null
+    private var arrowOpacityBar: SeekBar? = null
+    private var arrowOpacityValue: TextView? = null
+    private var arrowColorValue: TextView? = null
+    private var humanHeader: LinearLayout? = null
+    private var humanSummary: TextView? = null
+    private var humanIndicator: TextView? = null
+    private var humanBody: LinearLayout? = null
+    private var humanToggle: Button? = null
+    private var humanDetails: LinearLayout? = null
+    private var humanDelayMinBar: SeekBar? = null
+    private var humanDelayMaxBar: SeekBar? = null
+    private var humanDelayMinValue: TextView? = null
+    private var humanDelayMaxValue: TextView? = null
+    private var humanPauseBar: SeekBar? = null
+    private var humanPauseValue: TextView? = null
+    private var humanVariationBar: SeekBar? = null
+    private var humanVariationValue: TextView? = null
+    private val arrowPresets = listOf(
+        Triple("#c94a40", "Brick", 0xFFC94A40.toInt()),
+        Triple("#f0a39a", "Rose", 0xFFF0A39A.toInt()),
+        Triple("#e8b56c", "Amber", 0xFFE8B56C.toInt()),
+        Triple("#94c7a4", "Sage", 0xFF94C7A4.toInt()),
+        Triple("#7fb2e5", "Sky", 0xFF7FB2E5.toInt()),
+        Triple("#d6b8e8", "Lilac", 0xFFD6B8E8.toInt()),
+        Triple("#f6eae7", "Chalk", 0xFFF6EAE7.toInt()),
+    )
     private val arrows = ArrowOverlay(service)
     private val root = LinearLayout(service).apply {
         orientation = LinearLayout.VERTICAL
@@ -280,6 +352,12 @@ class PhoneOverlay(private val service: AccessibilityService) {
     }
     private fun render() {
         root.removeAllViews();bubble=null;identity=null;side=null;title=null;play=null;auto=null;stop=null;arrowsButton=null
+        arrowHeader=null;arrowSummary=null;arrowIndicator=null;arrowBody=null;arrowCountButtons=emptyList()
+        arrowStyleButtons=emptyList();arrowColorSwatches=emptyList();arrowThicknessBar=null;arrowThicknessValue=null
+        arrowOpacityBar=null;arrowOpacityValue=null;arrowColorValue=null;humanHeader=null;humanSummary=null
+        humanIndicator=null;humanBody=null;humanToggle=null;humanDetails=null;humanDelayMinBar=null
+        humanDelayMaxBar=null;humanDelayMinValue=null;humanDelayMaxValue=null;humanPauseBar=null
+        humanPauseValue=null;humanVariationBar=null;humanVariationValue=null
         (root.background as GradientDrawable).cornerRadius=dp(if(expanded)16 else 24).toFloat()
         if (expanded) renderPanel() else renderBubble()
         update(state)
@@ -367,7 +445,258 @@ class PhoneOverlay(private val service: AccessibilityService) {
         second.addView(exit,LinearLayout.LayoutParams(dp(48),dp(48)).apply {marginStart=dp(4)})
         controls.addView(row,LinearLayout.LayoutParams(-1,dp(48)))
         controls.addView(second,LinearLayout.LayoutParams(-1,dp(48)).apply {topMargin=dp(4)})
+        controls.addView(createSettings(),LinearLayout.LayoutParams(-1,-2).apply {topMargin=dp(4)})
+        updateSectionVisibility()
         return controls
+    }
+    private fun compactButton(label: String, description: String, action: () -> Unit): Button =
+        button(label, description, action).apply {
+            textSize=11f
+            minimumWidth=dp(32);minimumHeight=dp(34)
+            setPadding(dp(2),0,dp(2),0)
+        }
+    private fun settingRow(label: String): Pair<LinearLayout, TextView> {
+        val name=TextView(service).apply {
+            text=label;textSize=12f;setTextColor(Color.rgb(205,182,178))
+        }
+        val value=TextView(service).apply {
+            textSize=11.5f;setTextColor(Color.rgb(160,136,132));gravity=Gravity.END
+        }
+        val row=LinearLayout(service).apply {
+            orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;minimumHeight=dp(22)
+            addView(name,LinearLayout.LayoutParams(0,-2,1f))
+            addView(value,LinearLayout.LayoutParams(-2,-2))
+        }
+        return row to value
+    }
+    private fun slider(maxValue: Int, description: String, action: (Int) -> Unit): SeekBar =
+        SeekBar(service).apply {
+            max=maxValue
+            progressTintList=ColorStateList.valueOf(Color.rgb(201,74,64))
+            thumbTintList=ColorStateList.valueOf(Color.rgb(246,234,231))
+            progressBackgroundTintList=ColorStateList.valueOf(Color.rgb(74,45,47))
+            minimumHeight=dp(28)
+            setPadding(0,0,0,0)
+            contentDescription=description
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (fromUser) action(progress)
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        }
+    private fun sectionHeader(title: String, onTap: () -> Unit): Triple<LinearLayout, TextView, TextView> {
+        val label=TextView(service).apply {
+            text=title;textSize=12.5f;setTypeface(null,Typeface.BOLD);setTextColor(Color.rgb(246,234,231))
+        }
+        val summary=TextView(service).apply {
+            textSize=10.5f;setTextColor(Color.rgb(160,136,132));maxLines=1;ellipsize=TextUtils.TruncateAt.END
+        }
+        val text=LinearLayout(service).apply {
+            orientation=LinearLayout.VERTICAL
+            addView(label)
+            addView(summary)
+        }
+        val indicator=TextView(service).apply {
+            textSize=14f;setTextColor(Color.rgb(205,182,178));setPadding(dp(6),0,dp(2),0)
+        }
+        val row=LinearLayout(service).apply {
+            orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;minimumHeight=dp(44)
+            setPadding(dp(4),0,dp(2),0)
+            setBackground(RippleDrawable(ColorStateList.valueOf(0x28FFFFFF),GradientDrawable().apply {
+                setColor(Color.rgb(33,22,23));cornerRadius=dp(8).toFloat()
+            },null))
+            addView(text,LinearLayout.LayoutParams(0,-2,1f))
+            addView(indicator)
+            setOnClickListener { onTap() }
+        }
+        return Triple(row,summary,indicator)
+    }
+    private fun createSettings(): LinearLayout {
+        val settings=LinearLayout(service).apply { orientation=LinearLayout.VERTICAL }
+        settings.addView(View(service).apply { setBackgroundColor(Color.rgb(74,45,47)) },
+            LinearLayout.LayoutParams(-1,dp(1)).apply { topMargin=dp(2);bottomMargin=dp(2) })
+        val (arrowRow,arrowSummaryView,arrowIndicatorView)=sectionHeader("Arrow style") { toggleSection(true) }
+        arrowHeader=arrowRow;arrowSummary=arrowSummaryView;arrowIndicator=arrowIndicatorView
+        settings.addView(arrowRow,LinearLayout.LayoutParams(-1,dp(44)))
+        settings.addView(createArrowSettings(),LinearLayout.LayoutParams(-1,-2))
+
+        val (humanRow,humanSummaryView,humanIndicatorView)=sectionHeader("Human-like play") { toggleSection(false) }
+        humanHeader=humanRow;humanSummary=humanSummaryView;humanIndicator=humanIndicatorView
+        settings.addView(humanRow,LinearLayout.LayoutParams(-1,dp(44)))
+        settings.addView(createHumanSettings(),LinearLayout.LayoutParams(-1,-2))
+        return settings
+    }
+    private fun createArrowSettings(): LinearLayout {
+        val body=LinearLayout(service).apply {
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp(2),0,dp(2),dp(6))
+        }
+        arrowBody=body
+        val counts=LinearLayout(service).apply {
+            orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;minimumHeight=dp(36)
+        }
+        counts.addView(TextView(service).apply {
+            text="Candidates";textSize=12f;setTextColor(Color.rgb(205,182,178))
+        },LinearLayout.LayoutParams(0,-2,1f))
+        val countButtons=ArrayList<Pair<Int,Button>>(3)
+        for(count in 1..3) {
+            val control=compactButton("$count","Show $count candidate ${if(count==1) "arrow" else "arrows"}") {
+                command("configure",JSONObject().put("arrow_count",count))
+            }
+            counts.addView(control,LinearLayout.LayoutParams(dp(34),dp(34)).apply { marginStart=dp(4) })
+            countButtons.add(count to control)
+        }
+        arrowCountButtons=countButtons
+        body.addView(counts,LinearLayout.LayoutParams(-1,dp(36)))
+
+        body.addView(settingRow("Line style").first,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(2) })
+        val styles=LinearLayout(service).apply {
+            orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
+        }
+        val styleButtons=ArrayList<Pair<String,Button>>(3)
+        val styleOptions=listOf("solid" to "Solid","dashed" to "Dashed","outline" to "Outline")
+        for((index,option) in styleOptions.withIndex()) {
+            val (value,label)=option
+            val control=compactButton(label,"$label arrow lines") {
+                command("configure",JSONObject().put("arrow_style",value))
+            }
+            styles.addView(control,LinearLayout.LayoutParams(0,dp(34),1f).apply {
+                if(index>0) marginStart=dp(4)
+            })
+            styleButtons.add(value to control)
+        }
+        arrowStyleButtons=styleButtons
+        body.addView(styles,LinearLayout.LayoutParams(-1,dp(36)))
+
+        val (thicknessRow,thicknessValue)=settingRow("Thickness")
+        arrowThicknessValue=thicknessValue
+        body.addView(thicknessRow,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(4) })
+        val thicknessRowWidget=slider(14,"Arrow thickness") { progress ->
+            command("configure",JSONObject().put("arrow_thickness",arrowThicknessAt(progress)))
+        }
+        arrowThicknessBar=thicknessRowWidget
+        body.addView(thicknessRowWidget,LinearLayout.LayoutParams(-1,dp(32)))
+
+        val (opacityRow,opacityValue)=settingRow("Opacity")
+        arrowOpacityValue=opacityValue
+        body.addView(opacityRow,LinearLayout.LayoutParams(-1,-2))
+        val opacityRowWidget=slider(8,"Arrow opacity") { progress ->
+            command("configure",JSONObject().put("arrow_opacity",arrowOpacityAt(progress)))
+        }
+        arrowOpacityBar=opacityRowWidget
+        body.addView(opacityRowWidget,LinearLayout.LayoutParams(-1,dp(32)))
+
+        val (colorRow,colorValue)=settingRow("Color")
+        arrowColorValue=colorValue
+        body.addView(colorRow,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(2) })
+        val swatches=LinearLayout(service).apply {
+            orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
+        }
+        val colorSwatches=ArrayList<ColorSwatch>(arrowPresets.size)
+        for((hex,name,color) in arrowPresets) {
+            val dot=View(service).apply {
+                isClickable=true;isFocusable=true
+                setOnClickListener {
+                    command("configure",JSONObject().put("arrow_color",hex))
+                }
+            }
+            swatches.addView(dot,LinearLayout.LayoutParams(0,dp(26),1f).apply {
+                marginStart=dp(3);marginEnd=dp(3)
+            })
+            colorSwatches.add(ColorSwatch(hex,name,color,dot))
+        }
+        arrowColorSwatches=colorSwatches
+        body.addView(swatches,LinearLayout.LayoutParams(-1,dp(30)))
+        return body
+    }
+    private fun createHumanSettings(): LinearLayout {
+        val body=LinearLayout(service).apply {
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp(2),0,dp(2),dp(6))
+        }
+        humanBody=body
+        val toggle=compactButton("Human-like timing","Toggle human-like play") {
+            command("configure",JSONObject().put("humanize",!state.optBoolean("humanize")))
+            layoutPending=true
+            root.post { dock() }
+        }.apply {
+            textSize=12f
+            minimumHeight=dp(40)
+        }
+        humanToggle=toggle
+        body.addView(toggle,LinearLayout.LayoutParams(-1,dp(40)))
+        val details=LinearLayout(service).apply { orientation=LinearLayout.VERTICAL }
+        humanDetails=details
+
+        val (minDelayRow,minDelayValue)=settingRow("Min delay")
+        humanDelayMinValue=minDelayValue
+        details.addView(minDelayRow,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(4) })
+        val minDelayBar=slider(150,"Minimum think delay") { progress ->
+            val lower=humanDelayAt(progress)
+            val upper=state.optDouble("human_delay_max",3.0).let { if (it.isFinite()) it else 3.0 }
+            val (min,max)=humanDelayPair(true,lower,upper)
+            command("configure",JSONObject().put("human_delay_min",min).put("human_delay_max",max))
+        }
+        humanDelayMinBar=minDelayBar
+        details.addView(minDelayBar,LinearLayout.LayoutParams(-1,dp(32)))
+
+        val (maxDelayRow,maxDelayValue)=settingRow("Max delay")
+        humanDelayMaxValue=maxDelayValue
+        details.addView(maxDelayRow,LinearLayout.LayoutParams(-1,-2))
+        val maxDelayBar=slider(150,"Maximum think delay") { progress ->
+            val upper=humanDelayAt(progress)
+            val lower=state.optDouble("human_delay_min",0.8).let { if (it.isFinite()) it else 0.8 }
+            val (min,max)=humanDelayPair(false,upper,lower)
+            command("configure",JSONObject().put("human_delay_min",min).put("human_delay_max",max))
+        }
+        humanDelayMaxBar=maxDelayBar
+        details.addView(maxDelayBar,LinearLayout.LayoutParams(-1,dp(32)))
+
+        val (pauseRow,pauseValue)=settingRow("Occasional pause chance")
+        humanPauseValue=pauseValue
+        details.addView(pauseRow,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(4) })
+        val pauseBar=slider(20,"Pause chance") { progress ->
+            command("configure",JSONObject().put("human_pause_chance",humanFractionAt(progress)))
+        }
+        humanPauseBar=pauseBar
+        details.addView(pauseBar,LinearLayout.LayoutParams(-1,dp(32)))
+
+        val (variationRow,variationValue)=settingRow("Pointer and touch variation")
+        humanVariationValue=variationValue
+        details.addView(variationRow,LinearLayout.LayoutParams(-1,-2))
+        val variationBar=slider(20,"Movement variation") { progress ->
+            command("configure",JSONObject().put("human_variation",humanFractionAt(progress)))
+        }
+        humanVariationBar=variationBar
+        details.addView(variationBar,LinearLayout.LayoutParams(-1,dp(32)))
+        body.addView(details,LinearLayout.LayoutParams(-1,-2))
+        return body
+    }
+    private fun toggleSection(arrow: Boolean) {
+        if(arrow) {
+            arrowSectionExpanded=!arrowSectionExpanded
+            if(arrowSectionExpanded) humanSectionExpanded=false
+        } else {
+            humanSectionExpanded=!humanSectionExpanded
+            if(humanSectionExpanded) arrowSectionExpanded=false
+        }
+        preferences.edit()
+            .putBoolean("arrow_section",arrowSectionExpanded)
+            .putBoolean("human_section",humanSectionExpanded).apply()
+        updateSectionVisibility()
+        layoutPending=true
+        windows.updateViewLayout(root,params)
+        root.post { dock() }
+    }
+    private fun updateSectionVisibility() {
+        arrowBody?.visibility=if(arrowSectionExpanded) View.VISIBLE else View.GONE
+        humanBody?.visibility=if(humanSectionExpanded) View.VISIBLE else View.GONE
+        arrowIndicator?.text=if(arrowSectionExpanded) "▾" else "▸"
+        humanIndicator?.text=if(humanSectionExpanded) "▾" else "▸"
+        arrowHeader?.contentDescription="Arrow style settings, ${if(arrowSectionExpanded) "expanded" else "collapsed"}"
+        humanHeader?.contentDescription="Human-like play settings, ${if(humanSectionExpanded) "expanded" else "collapsed"}"
     }
     fun update(snapshot: JSONObject) {
         if (closed) return
@@ -381,6 +710,7 @@ class PhoneOverlay(private val service: AccessibilityService) {
         title?.text=statusText(busy)
         title?.setTextColor(if(!state.isNull("error"))Color.rgb(255,180,171) else Color.rgb(205,182,178))
         updateControls(busy)
+        updateOverlaySettings()
     }
     private fun hasColor() = state.optString("color") in listOf("w","b") || state.optBoolean("auto_color")
     /** Auto (found from the board), then White, then Black. */
@@ -443,6 +773,101 @@ class PhoneOverlay(private val service: AccessibilityService) {
             isActivated=arrowsOn
             isEnabled=state.optBoolean("capture_ready") || arrowsOn
             contentDescription=if(arrowsOn)"Turn live move arrows off" else "Turn live move arrows on"
+        }
+    }
+    private fun colorDot(color: Int, selected: Boolean) = GradientDrawable().apply {
+        shape=GradientDrawable.OVAL
+        setColor(color)
+        setStroke(dp(if(selected) 2 else 1),if(selected) Color.rgb(246,234,231) else Color.rgb(74,45,47))
+    }
+    private fun updateOverlaySettings() {
+        if(!expanded) return
+        val arrowCount=state.optInt("arrow_count",3).coerceIn(1,3)
+        val arrowStyle=arrowStyleOrSolid(state.optString("arrow_style","solid"))
+        val thickness=arrowThickness(state.optDouble("arrow_thickness",1.0))
+        val opacity=arrowOpacity(state.optDouble("arrow_opacity",0.8))
+        val color=state.optString("arrow_color","#c94a40").trim().lowercase().let {
+            if(it.startsWith("#")) it else "#$it"
+        }
+        val preset=arrowPresets.firstOrNull { it.first==color }
+        val colorName=preset?.second ?: color
+        val styleName=when(arrowStyle) {"dashed"->"Dashed";"outline"->"Outline";else->"Solid"}
+        arrowSummary?.text="$arrowCount× $styleName · ${(opacity*100).roundToInt()}% · $colorName"
+        arrowHeader?.contentDescription="Arrow style settings, ${if(arrowSectionExpanded) "expanded" else "collapsed"}. $arrowCount ${if(arrowCount==1) "arrow" else "arrows"}, $styleName, ${(opacity*100).roundToInt()} percent opacity, $colorName"
+        arrowCountButtons.forEach { (count,control) ->
+            control.isActivated=count==arrowCount
+            control.contentDescription="Show $count candidate ${if(count==1) "arrow" else "arrows"}${if(count==arrowCount) ", selected" else ""}"
+        }
+        arrowStyleButtons.forEach { (value,control) ->
+            control.isActivated=value==arrowStyle
+            val name=value.replaceFirstChar { it.uppercase() }
+            control.contentDescription="$name arrow lines${if(value==arrowStyle) ", selected" else ""}"
+        }
+        arrowThicknessValue?.text="${thickness.toStringAsFixed(1)}×"
+        arrowThicknessBar?.let {
+            val progress=arrowThicknessProgress(thickness)
+            if(it.progress!=progress) it.progress=progress
+            it.contentDescription="Arrow thickness ${thickness.toStringAsFixed(1)} times"
+        }
+        arrowOpacityValue?.text="${(opacity*100).roundToInt()}%"
+        arrowOpacityBar?.let {
+            val progress=arrowOpacityProgress(opacity)
+            if(it.progress!=progress) it.progress=progress
+            it.contentDescription="Arrow opacity ${(opacity*100).roundToInt()} percent"
+        }
+        arrowColorValue?.text=colorName
+        arrowColorSwatches.forEach { swatch ->
+            val selected=swatch.hex==color
+            swatch.view.background=colorDot(swatch.color,selected)
+            swatch.view.isSelected=selected
+            swatch.view.contentDescription="Arrow color ${swatch.name}${if(selected) ", selected" else ""}"
+        }
+
+        val humanize=state.optBoolean("humanize")
+        val delayMin=state.optDouble("human_delay_min",0.8).let { if(it.isFinite()) it else 0.8 }
+        val delayMax=state.optDouble("human_delay_max",3.0).let { if(it.isFinite()) it else 3.0 }
+        val pause=state.optDouble("human_pause_chance",0.2).let { if(it.isFinite()) it else 0.2 }
+        val variation=state.optDouble("human_variation",0.5).let { if(it.isFinite()) it else 0.5 }
+        humanSummary?.text=if(humanize) {
+            "${delayMin.toStringAsFixed(1)}–${delayMax.toStringAsFixed(1)} s · ${(pause*100).roundToInt()}% pause · ${(variation*100).roundToInt()}% variation"
+        } else "Off"
+        humanHeader?.contentDescription="Human-like play settings, ${if(humanSectionExpanded) "expanded" else "collapsed"}. ${if(humanize) "On" else "Off"}"
+        humanToggle?.apply {
+            text=if(humanize) "Human-like timing: On" else "Human-like timing: Off"
+            isActivated=humanize
+            contentDescription=if(humanize) "Turn human-like timing off" else "Turn human-like timing on"
+        }
+        val showDetails=humanize
+        humanDetails?.let {
+            val visibility=if(showDetails) View.VISIBLE else View.GONE
+            if(it.visibility!=visibility) {
+                it.visibility=visibility
+                root.requestLayout()
+            }
+        }
+        humanDelayMinValue?.text="${delayMin.toStringAsFixed(1)} s"
+        humanDelayMinBar?.let {
+            val progress=humanDelayProgress(delayMin)
+            if(it.progress!=progress) it.progress=progress
+            it.contentDescription="Minimum think delay ${delayMin.toStringAsFixed(1)} seconds"
+        }
+        humanDelayMaxValue?.text="${delayMax.toStringAsFixed(1)} s"
+        humanDelayMaxBar?.let {
+            val progress=humanDelayProgress(delayMax)
+            if(it.progress!=progress) it.progress=progress
+            it.contentDescription="Maximum think delay ${delayMax.toStringAsFixed(1)} seconds"
+        }
+        humanPauseValue?.text="${(pause*100).roundToInt()}%"
+        humanPauseBar?.let {
+            val progress=humanFractionProgress(pause)
+            if(it.progress!=progress) it.progress=progress
+            it.contentDescription="Occasional pause chance ${(pause*100).roundToInt()} percent"
+        }
+        humanVariationValue?.text="${(variation*100).roundToInt()}%"
+        humanVariationBar?.let {
+            val progress=humanFractionProgress(variation)
+            if(it.progress!=progress) it.progress=progress
+            it.contentDescription="Pointer and touch variation ${(variation*100).roundToInt()} percent"
         }
     }
     fun close() {

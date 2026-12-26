@@ -61,6 +61,64 @@ internal fun arrowOpacity(value: Double): Float =
 internal fun arrowStyleOrSolid(value: String?): String =
     if (value == "dashed" || value == "outline") value else "solid"
 
+/** Extra candidate colors chosen to stay distinct from the primary and from each other. */
+private val ARROW_CANDIDATE_PALETTE = intArrayOf(
+    0xFFE0A13C.toInt(),
+    0xFF4A9FD8.toInt(),
+    0xFF5FB878.toInt(),
+    0xFFB58AD8.toInt(),
+    0xFFE87A8E.toInt(),
+)
+private const val MIN_ARROW_COLOR_DISTANCE_SQ = 70 * 70
+
+private fun colorDistanceSq(first: Int, second: Int): Int {
+    val dr = ((first shr 16) and 0xFF) - ((second shr 16) and 0xFF)
+    val dg = ((first shr 8) and 0xFF) - ((second shr 8) and 0xFF)
+    val db = (first and 0xFF) - (second and 0xFF)
+    return dr * dr + dg * dg + db * db
+}
+
+/**
+ * Returns the color for each of the three candidate arrows. The first arrow keeps the user's
+ * chosen color; later candidates use contrasting colors picked to stay apart from it.
+ */
+internal fun candidateArrowColors(baseColor: Int): IntArray {
+    val colors = IntArray(3)
+    colors[0] = (baseColor and 0x00FFFFFF) or 0xFF000000.toInt()
+    var count = 1
+    for (candidate in ARROW_CANDIDATE_PALETTE) {
+        if (count == colors.size) break
+        var distinct = true
+        for (index in 0 until count) {
+            if (colorDistanceSq(candidate, colors[index]) < MIN_ARROW_COLOR_DISTANCE_SQ) {
+                distinct = false
+                break
+            }
+        }
+        if (distinct) colors[count++] = candidate
+    }
+    // The palette has more than enough spread; if a custom base sits near several entries,
+    // fill the remaining slots with the farthest unused entries so 3 arrows never share a color.
+    while (count < colors.size) {
+        var best = -1
+        var bestScore = -1
+        for (candidate in ARROW_CANDIDATE_PALETTE) {
+            if ((0 until count).any { colors[it] == candidate }) continue
+            var closest = Int.MAX_VALUE
+            for (index in 0 until count) {
+                closest = min(closest, colorDistanceSq(candidate, colors[index]))
+            }
+            if (closest > bestScore) {
+                bestScore = closest
+                best = candidate
+            }
+        }
+        if (best < 0) break
+        colors[count++] = best
+    }
+    return colors
+}
+
 internal fun arrowLayerAlpha(opacity: Float): Int =
     (opacity.coerceIn(0.2f, 1f) * 255f).roundToInt().coerceIn(16, 250)
 
@@ -316,7 +374,7 @@ private fun drawArrows(
     }
     val labelBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = max(1f, density)
+        strokeWidth = max(1.5f * density, density)
         color = Color.rgb(74, 45, 47)
     }
     val fontSize = textPaint.textSize
@@ -324,6 +382,7 @@ private fun drawArrows(
     val padV = fontSize * 0.22f
     val label = RectF()
     val head = Path()
+    val arrowColors = candidateArrowColors(look.color)
     // Draw lower-ranked arrows first so the best move stays on top.
     for (index in arrows.indices.reversed()) {
         val arrow = arrows[index]
@@ -337,7 +396,8 @@ private fun drawArrows(
         if (length < 1f) continue
         val ux = dx / length
         val uy = dy / length
-        val color = look.color
+        val color = arrowColors[index % arrowColors.size]
+        labelBorder.color = color
         val start = min(length * 0.16f, stroke * 2.2f)
         val end = max(start + 1f, length - headLength * 0.82f)
         val ax = x1 + ux * start

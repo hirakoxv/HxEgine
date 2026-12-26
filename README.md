@@ -14,7 +14,8 @@ for the one-time engine/model download and optional update checks.
 - Maia-2 human mode with rating from Under 1100 to 2000+
 - Auto play, castling rights, drag or click move input
 - Live move arrows with percentages on Android, including while Auto analyzes your turn, drawn over the board without blocking input
-- Arrow customization on Android: one to three candidates, custom color, thickness, opacity and solid, dashed or outline lines
+- Arrow customization on Android: one to three candidates in distinct colors, custom primary color, thickness, opacity and solid, dashed or outline lines
+- Arrow style and human-like play controls also available inside the Android floating panel
 - Manual board calibration fallback in Diagnostics: board rectangle, fallback color, and corrected FEN when automatic detection or piece reading fails
 - Human-like play: randomized think delay, occasional longer pauses, and varied pointer/touch trajectories over either engine
 - Global shortcuts on desktop and a floating control bubble on Android
@@ -57,9 +58,14 @@ While playing, `P` plays the next move, `A` toggles Auto, `Esc` stops and goes
 back to the color screen. `←` / `→` change depth (Stockfish) or rating (Maia).
 
 On Android, **Arrow style** under the settings controls candidate count, line
-style, thickness, opacity and color (presets or a custom hex value). **Human-like
-play** adds a randomized think delay, an occasional longer pause and variable
-pointer/touch timing and trajectories on top of either engine.
+style, thickness, opacity and color (presets or a custom hex value). The same
+**Arrow style** and **Human-like play** sections are available directly in the
+floating panel by tapping their summary rows. When multiple candidates are
+shown, the first arrow keeps your chosen color while the second and third use
+contrasting fixed colors (with matching percentage-label borders) so each
+percentage is easy to attribute. **Human-like play** adds a randomized think
+delay, an occasional longer pause and variable pointer/touch timing and
+trajectories on top of either engine.
 
 If automatic detection picks the wrong board area, or piece reading fails, open
 **Diagnostics / logs** in the help menu and expand **Manual calibration**. Enter

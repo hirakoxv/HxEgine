@@ -68,7 +68,9 @@ tracked eyebrow labels, no gradient text, no italic emphasis.
 - Arrow style and Human-like play: collapsed expansion tiles with a compact
   summary line (candidate count, line style, opacity; or delay range, pause and
   variation percentages) and in-place segmented controls, sliders and circular
-  color swatches. Custom color uses a validated hex dialog.
+  color swatches. The Android floating panel repeats the same collapsed
+  summary rows and inline controls so both settings are reachable in-game;
+  Custom color uses a validated hex dialog in the dashboard.
 - Manual calibration: an expansion tile inside Diagnostics for frame-percent
   board bounds, fallback color and corrected FEN, with an inline error or
   confirmation line and Clear actions for each stored fallback.
