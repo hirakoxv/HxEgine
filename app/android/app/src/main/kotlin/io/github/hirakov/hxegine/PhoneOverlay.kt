@@ -22,8 +22,11 @@ import android.widget.SeekBar
 import android.widget.TextView
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+internal fun fixed1(value: Double): String = String.format(Locale.US, "%.1f", value)
 
 internal fun arrowThicknessAt(progress: Int): Double =
     ((0.6 + progress.coerceIn(0, 14) * 0.1) * 10.0).roundToInt() / 10.0
@@ -803,15 +806,15 @@ class PhoneOverlay(private val service: AccessibilityService) {
             val name=value.replaceFirstChar { it.uppercase() }
             control.contentDescription="$name arrow lines${if(value==arrowStyle) ", selected" else ""}"
         }
-        arrowThicknessValue?.text="${thickness.toStringAsFixed(1)}×"
+        arrowThicknessValue?.text="${fixed1(thickness.toDouble())}×"
         arrowThicknessBar?.let {
-            val progress=arrowThicknessProgress(thickness)
+            val progress=arrowThicknessProgress(thickness.toDouble())
             if(it.progress!=progress) it.progress=progress
-            it.contentDescription="Arrow thickness ${thickness.toStringAsFixed(1)} times"
+            it.contentDescription="Arrow thickness ${fixed1(thickness.toDouble())} times"
         }
         arrowOpacityValue?.text="${(opacity*100).roundToInt()}%"
         arrowOpacityBar?.let {
-            val progress=arrowOpacityProgress(opacity)
+            val progress=arrowOpacityProgress(opacity.toDouble())
             if(it.progress!=progress) it.progress=progress
             it.contentDescription="Arrow opacity ${(opacity*100).roundToInt()} percent"
         }
@@ -829,7 +832,7 @@ class PhoneOverlay(private val service: AccessibilityService) {
         val pause=state.optDouble("human_pause_chance",0.2).let { if(it.isFinite()) it else 0.2 }
         val variation=state.optDouble("human_variation",0.5).let { if(it.isFinite()) it else 0.5 }
         humanSummary?.text=if(humanize) {
-            "${delayMin.toStringAsFixed(1)}–${delayMax.toStringAsFixed(1)} s · ${(pause*100).roundToInt()}% pause · ${(variation*100).roundToInt()}% variation"
+            "${fixed1(delayMin)}–${fixed1(delayMax)} s · ${(pause*100).roundToInt()}% pause · ${(variation*100).roundToInt()}% variation"
         } else "Off"
         humanHeader?.contentDescription="Human-like play settings, ${if(humanSectionExpanded) "expanded" else "collapsed"}. ${if(humanize) "On" else "Off"}"
         humanToggle?.apply {
@@ -845,17 +848,17 @@ class PhoneOverlay(private val service: AccessibilityService) {
                 root.requestLayout()
             }
         }
-        humanDelayMinValue?.text="${delayMin.toStringAsFixed(1)} s"
+        humanDelayMinValue?.text="${fixed1(delayMin)} s"
         humanDelayMinBar?.let {
             val progress=humanDelayProgress(delayMin)
             if(it.progress!=progress) it.progress=progress
-            it.contentDescription="Minimum think delay ${delayMin.toStringAsFixed(1)} seconds"
+            it.contentDescription="Minimum think delay ${fixed1(delayMin)} seconds"
         }
-        humanDelayMaxValue?.text="${delayMax.toStringAsFixed(1)} s"
+        humanDelayMaxValue?.text="${fixed1(delayMax)} s"
         humanDelayMaxBar?.let {
             val progress=humanDelayProgress(delayMax)
             if(it.progress!=progress) it.progress=progress
-            it.contentDescription="Maximum think delay ${delayMax.toStringAsFixed(1)} seconds"
+            it.contentDescription="Maximum think delay ${fixed1(delayMax)} seconds"
         }
         humanPauseValue?.text="${(pause*100).roundToInt()}%"
         humanPauseBar?.let {
