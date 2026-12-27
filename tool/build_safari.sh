@@ -40,13 +40,17 @@ if [[ -z "$project_file" ]]; then
   exit 1
 fi
 
-schemes="$(xcodebuild -project "$project_file" -list 2>/dev/null | awk '/Schemes:/{flag=1;next}/^$/{flag=0}flag{print}')"
-scheme="$(printf '%s\n' "$schemes" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | awk '$0 == "HxEgine" {print; exit}')"
+schemes="$(xcodebuild -project "$project_file" -list 2>/dev/null | awk '/Schemes:/{flag=1;next}/^$/{flag=0}flag{print}' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+# The converter emits shared iOS/macOS schemes; build the macOS app scheme.
+scheme="$(printf '%s\n' "$schemes" | awk '$0 == "HxEgine (macOS)" {print; exit}')"
 if [[ -z "$scheme" ]]; then
-  scheme="$(printf '%s\n' "$schemes" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | awk '$0 ~ /^HxEgine \(/ && $0 !~ /Extension/ {print; exit}')"
+  scheme="$(printf '%s\n' "$schemes" | awk '$0 ~ /^HxEgine/ && $0 ~ /macOS/ && $0 !~ /Extension/ {print; exit}')"
 fi
 if [[ -z "$scheme" ]]; then
-  echo "could not identify the HxEgine app scheme; available schemes:" >&2
+  scheme="$(printf '%s\n' "$schemes" | awk '$0 == "HxEgine" {print; exit}')"
+fi
+if [[ -z "$scheme" ]]; then
+  echo "could not identify the macOS HxEgine app scheme; available schemes:" >&2
   printf '%s\n' "$schemes" >&2
   exit 1
 fi

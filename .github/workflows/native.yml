@@ -111,7 +111,7 @@ jobs:
               'manifest.json',
               'LICENSE',
               'THIRD_PARTY_NOTICES.md',
-              'assets/chess_detection.onnx',
+              'src/assets/chess_detection.onnx',
               'src/vendor/stockfish/stockfish-19-lite-single.js',
               'src/vendor/ort/ort-wasm-simd-threaded.wasm',
               'src/shared/arrows.js',
