@@ -1,0 +1,468 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readFile } from 'node:fs/promises';
+import vm from 'node:vm';
+
+const source = await readFile(new URL('../src/content/content.js', import.meta.url), 'utf8');
+
+function createSandbox({ hostname = 'www.chess.com', href = 'https://www.chess.com/game', boards = [], arrowCalls = [] } = {}) {
+  const elements = new Map();
+  const messageListeners = [];
+  const windowListeners = new Map();
+  const nodes = [];
+
+  class Element {}
+
+  function makeNode(tag) {
+    const node = new Element();
+    Object.assign(node, {
+      tagName: String(tag).toUpperCase(),
+      id: '',
+      style: {},
+      attrs: {},
+      children: [],
+      parentElement: null,
+      isConnected: false,
+      textContent: '',
+      events: [],
+      removed: false,
+      setAttribute(key, value) {
+        this.attrs[key] = String(value);
+      },
+      getAttribute(key) {
+        return Object.prototype.hasOwnProperty.call(this.attrs, key) ? this.attrs[key] : null;
+      },
+      hasAttribute(key) {
+        return Object.prototype.hasOwnProperty.call(this.attrs, key);
+      },
+      appendChild(child) {
+        this.children.push(child);
+        child.parentElement = this;
+        child.isConnected = true;
+        return child;
+      },
+      removeChild(child) {
+        this.children = this.children.filter((item) => item !== child);
+        return child;
+      },
+      remove() {
+        this.removed = true;
+        this.isConnected = false;
+        if (this.id) elements.delete(this.id);
+      },
+      dispatchEvent(event) {
+        this.events.push(event);
+        return true;
+      },
+      closest() {
+        return null;
+      },
+      classList: { contains: () => false },
+      getBoundingClientRect() {
+        return { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 };
+      },
+    });
+    Object.defineProperty(node, 'firstChild', {
+      get() {
+        return this.children[0] ?? null;
+      },
+    });
+    Object.defineProperty(node, 'firstElementChild', {
+      get() {
+        return this.children[0] ?? null;
+      },
+    });
+    nodes.push(node);
+    return node;
+  }
+
+  const documentElement = makeNode('html');
+  documentElement.appendChild = (child) => {
+    documentElement.children.push(child);
+    child.parentElement = documentElement;
+    child.isConnected = true;
+    if (child.id) elements.set(child.id, child);
+    return child;
+  };
+  documentElement.removeChild = (child) => {
+    documentElement.children = documentElement.children.filter((item) => item !== child);
+    if (child.id) elements.delete(child.id);
+    return child;
+  };
+
+  const document = {
+    hidden: false,
+    documentElement,
+    body: makeNode('body'),
+    getElementById(id) {
+      return elements.get(id) ?? null;
+    },
+    querySelectorAll() {
+      return boards;
+    },
+    createElement(tag) {
+      return makeNode(tag);
+    },
+    createElementNS(_namespace, tag) {
+      return makeNode(tag);
+    },
+    elementFromPoint() {
+      return null;
+    },
+  };
+
+  class FakeEvent {
+    constructor(type, init) {
+      Object.assign(this, init);
+      this.type = type;
+    }
+  }
+
+  const sandbox = {
+    console,
+    setTimeout,
+    clearTimeout,
+    Element,
+    document,
+    location: { hostname, href },
+    window: { devicePixelRatio: 2, screenX: 10, screenY: 20 },
+    innerWidth: 1440,
+    innerHeight: 900,
+    getComputedStyle() {
+      return { display: 'block', visibility: 'visible', opacity: '1' };
+    },
+    addEventListener(type, listener) {
+      windowListeners.set(type, listener);
+    },
+    requestAnimationFrame() {
+      return 1;
+    },
+    cancelAnimationFrame() {},
+    PointerEvent: class FakePointerEvent extends FakeEvent {},
+    MouseEvent: class FakeMouseEvent extends FakeEvent {},
+    HxArrows: {
+      renderArrows(...args) {
+        arrowCalls.push(args);
+        return null;
+      },
+      planArrows(candidates, orientation, count, color) {
+        arrowCalls.push(['plan', candidates, orientation, count, color]);
+        return candidates.map((candidate) => ({
+          uci: candidate.move,
+          probability: candidate.probability,
+          from: { x: 0.5, y: 0.5 },
+          to: { x: 0.6, y: 0.6 },
+          color,
+        }));
+      },
+    },
+    chrome: {
+      runtime: {
+        onMessage: {
+          addListener(listener) {
+            messageListeners.push(listener);
+          },
+        },
+      },
+    },
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(source, sandbox, { filename: 'content.js' });
+  const listener = messageListeners[0];
+  assert.equal(typeof listener, 'function');
+  return { sandbox, listener, makeNode, nodes };
+}
+
+const plain = (value) => (value === undefined ? value : JSON.parse(JSON.stringify(value)));
+
+function sendMessage(listener, message) {
+  return new Promise((resolve) => {
+    let ret;
+    let responded = false;
+    let response;
+    const done = () => resolve({ response: plain(response), ret });
+    ret = listener(message, {}, (value) => {
+      responded = true;
+      response = value;
+      if (ret === true) done();
+    });
+    if (responded && ret !== true) done();
+  });
+}
+
+function makeBoard(makeNode, rect, { id = 'board', className = 'board', attrs = {} } = {}) {
+  const board = new makeNode('wc-chess-board');
+  board.id = id;
+  board.className = className;
+  board.attrs = { ...attrs };
+  board.isConnected = true;
+  board.closest = () => null;
+  board.getBoundingClientRect = () => ({
+    left: rect.left,
+    top: rect.top,
+    width: rect.width,
+    height: rect.height,
+    right: rect.left + rect.width,
+    bottom: rect.top + rect.height,
+  });
+  return board;
+}
+
+test('content helpers expose site detection, geometry and promotion classification', () => {
+  const { sandbox, makeNode } = createSandbox();
+  const helpers = sandbox.__hxegineContent;
+  assert.equal(helpers.siteName(), 'chess.com');
+  sandbox.location.hostname = 'lichess.org';
+  assert.equal(helpers.siteName(), 'lichess.org');
+  sandbox.location.hostname = 'www.chess24.com';
+  assert.equal(helpers.siteName(), 'chess24.com');
+  sandbox.location.hostname = 'www.chess.org';
+  assert.equal(helpers.siteName(), 'chess.org');
+  sandbox.location.hostname = 'example.org';
+  assert.equal(helpers.siteName(), 'example.org');
+
+  const rect = { left: 100, top: 50, width: 800, height: 800 };
+  assert.deepEqual(plain(helpers.squareCenter(rect, 'e2', 'w')), { x: 550, y: 700 });
+  assert.deepEqual(plain(helpers.squareCenter(rect, 'e2', 'b')), { x: 450, y: 200 });
+  assert.deepEqual(plain(helpers.squareCenter(rect, 'e4', 'w')), { x: 550, y: 500 });
+  assert.deepEqual(plain(helpers.squareCenter(rect, 'a8', 'w')), { x: 150, y: 100 });
+  assert.deepEqual(plain(helpers.squareCenter(rect, 'h1', 'w')), { x: 850, y: 800 });
+
+  const point = { x: 500, y: 500 };
+  assert.deepEqual(plain(helpers.jitterPoint(point, rect, 1, () => 0)), { x: 484, y: 484 });
+  assert.deepEqual(plain(helpers.jitterPoint(point, rect, 1, () => 1)), { x: 516, y: 516 });
+  assert.deepEqual(plain(helpers.jitterPoint(point, rect, 0.5, () => 0)), { x: 492, y: 492 });
+  assert.deepEqual(plain(helpers.jitterPoint(point, rect, 5, () => 0)), { x: 484, y: 484 });
+  assert.deepEqual(plain(helpers.jitterPoint(point, rect, -1, () => 0)), { x: 500, y: 500 });
+
+  const straight = plain(helpers.bezierPoints({ x: 0, y: 0 }, { x: 100, y: 0 }, 4, 1, () => 0.5));
+  assert.deepEqual(straight, [
+    { x: 24.0625, y: 0 }, { x: 50, y: 0 }, { x: 75.9375, y: 0 }, { x: 100, y: 0 },
+  ]);
+  const curved = plain(helpers.bezierPoints({ x: 0, y: 0 }, { x: 100, y: 0 }, 4, 1, () => 0));
+  assert.ok(curved[0].y < 0);
+  assert.ok(curved[1].y < curved[0].y);
+  assert.ok(Math.abs(curved[3].x - 100) < 1e-9 && Math.abs(curved[3].y) < 1e-9);
+  const flat = plain(helpers.bezierPoints({ x: 10, y: 10 }, { x: 10, y: 10 }, 3, 1, () => 0.2));
+  assert.ok(flat.every((p) => Math.abs(p.x - 10) < 1e-9 && Math.abs(p.y - 10) < 1e-9));
+
+  const piece = (attrs = {}, className = '', textContent = '') => {
+    const el = makeNode('piece');
+    el.attrs = { ...attrs };
+    el.className = className;
+    el.textContent = textContent;
+    return el;
+  };
+  assert.deepEqual({ ...helpers.PIECE_NAMES }, { q: 'queen', r: 'rook', b: 'bishop', n: 'knight' });
+  assert.equal(helpers.classifyPromotionPiece(piece({ 'data-piece': 'queen' }), 'q'), true);
+  assert.equal(helpers.classifyPromotionPiece(piece({ 'data-piece-type': '7' }), 'r'), true);
+  assert.equal(helpers.classifyPromotionPiece(piece({ 'aria-label': 'Black knight' }), 'n'), true);
+  assert.equal(helpers.classifyPromotionPiece(piece({ title: 'Bishop' }), 'b'), true);
+  assert.equal(helpers.classifyPromotionPiece(piece({}, 'piece wq'), 'q'), true);
+  assert.equal(helpers.classifyPromotionPiece(piece({}, 'black-bishop'), 'b'), true);
+  assert.equal(helpers.classifyPromotionPiece(piece({}, 'piece', 'Queen'), 'q'), true);
+  assert.equal(helpers.classifyPromotionPiece(piece({}, 'piece', 'rook'), 'r'), true);
+  assert.equal(helpers.classifyPromotionPiece(piece({ 'data-piece': 'queen' }), 'r'), false);
+  assert.equal(helpers.classifyPromotionPiece(piece({}, 'piece'), 'k'), false);
+  assert.equal(helpers.classifyPromotionPiece(piece({ 'data-piece': '8' }), 'n'), true);
+  assert.equal(helpers.classifyPromotionPiece(piece({ 'data-piece': '9' }), 'b'), true);
+});
+
+test('content responds to ping, queryBoard and clearArrows messages', async () => {
+  const rect = { left: 10, top: 20, width: 640, height: 640 };
+  const { sandbox, listener, makeNode } = createSandbox({ boards: [] });
+  const board = makeBoard(makeNode, rect, {
+    id: 'board-single',
+    className: 'board',
+    attrs: { orientation: 'black' },
+  });
+  sandbox.document.querySelectorAll = () => [board];
+
+  assert.equal(listener({ channel: 'other', type: 'ping' }, {}, () => {}), false);
+  assert.equal(listener(null, {}, () => {}), false);
+  assert.equal(listener({ channel: 'hxegine', type: 'unknown' }, {}, () => {}), false);
+
+  const ping = await sendMessage(listener, { channel: 'hxegine', type: 'ping' });
+  assert.deepEqual(ping.response, {
+    ok: true,
+    site: 'chess.com',
+    href: 'https://www.chess.com/game',
+  });
+  assert.equal(ping.ret, false);
+
+  const query = await sendMessage(listener, { channel: 'hxegine', type: 'queryBoard' });
+  assert.equal(query.ret, false);
+  assert.deepEqual(query.response, {
+    ok: true,
+    site: 'chess.com',
+    href: 'https://www.chess.com/game',
+    board: {
+      rect,
+      boardTag: 'wc-chess-board',
+      boardClass: 'board',
+      boardId: 'board-single',
+      flipped: true,
+      site: 'chess.com',
+    },
+  });
+
+  board.isConnected = false;
+  sandbox.document.querySelectorAll = () => [];
+  const missing = await sendMessage(listener, { channel: 'hxegine', type: 'queryBoard' });
+  assert.equal(missing.response.board, null);
+
+  const cleared = await sendMessage(listener, { channel: 'hxegine', type: 'clearArrows' });
+  assert.deepEqual(cleared.response, { ok: true });
+});
+
+test('content draws and clears arrows through shared arrow rendering', async () => {
+  const rect = { left: 40, top: 60, width: 800, height: 800 };
+  const arrowCalls = [];
+  const { listener, makeNode, sandbox } = createSandbox({ boards: [], arrowCalls });
+  const board = makeBoard(makeNode, rect);
+  sandbox.document.querySelectorAll = () => [board];
+  const look = { color: '#c94a40', thickness: 1, opacity: 0.8, style: 'solid', count: 2 };
+
+  const explicit = await sendMessage(listener, {
+    channel: 'hxegine',
+    type: 'drawArrows',
+    arrows: [{ uci: 'e2e4', probability: 50, from: { x: 0.5, y: 0.5 }, to: { x: 0.6, y: 0.6 } }],
+    look,
+  });
+  assert.equal(explicit.response.ok, true);
+  assert.equal(explicit.response.drawn, true);
+  assert.equal(explicit.response.board.rect.width, 800);
+  assert.equal(arrowCalls.length, 1);
+  assert.deepEqual(plain(arrowCalls[0].slice(1)), [
+    [{ uci: 'e2e4', probability: 50, from: { x: 0.5, y: 0.5 }, to: { x: 0.6, y: 0.6 } }],
+    look,
+    800,
+    800,
+    40,
+    60,
+    2,
+  ]);
+
+  const live = await sendMessage(listener, {
+    channel: 'hxegine',
+    type: 'drawArrows',
+    live: {
+      candidates: [{ move: 'd2d4', probability: 60 }],
+      orientation: 'w',
+    },
+    look,
+  });
+  assert.equal(live.response.ok, true);
+  assert.equal(live.response.drawn, true);
+  assert.equal(arrowCalls.length, 3);
+  assert.deepEqual(plain(arrowCalls[1]), [
+    'plan',
+    [{ move: 'd2d4', probability: 60 }],
+    'w',
+    2,
+    '#c94a40',
+  ]);
+  assert.deepEqual(plain(arrowCalls[2][1]), [
+    { uci: 'd2d4', probability: 60, from: { x: 0.5, y: 0.5 }, to: { x: 0.6, y: 0.6 }, color: '#c94a40' },
+  ]);
+
+  const empty = await sendMessage(listener, {
+    channel: 'hxegine',
+    type: 'drawArrows',
+    arrows: [],
+    look,
+  });
+  assert.equal(empty.response.drawn, false);
+  assert.equal(arrowCalls.length, 3);
+  const overlay = sandbox.document.getElementById('hxegine-arrow-overlay');
+  assert.equal(overlay, null);
+
+  board.isConnected = false;
+  sandbox.document.querySelectorAll = () => [];
+  const noBoard = await sendMessage(listener, {
+    channel: 'hxegine',
+    type: 'drawArrows',
+    arrows: [{ uci: 'e2e4' }],
+    look,
+  });
+  assert.equal(noBoard.response.drawn, false);
+  assert.equal(noBoard.response.board, null);
+
+  const cleared = await sendMessage(listener, { channel: 'hxegine', type: 'clearArrows' });
+  assert.deepEqual(cleared.response, { ok: true });
+});
+
+test('content rejects invalid playMove and returns false when no promotion exists', async () => {
+  const { listener } = createSandbox({ boards: [] });
+  const invalid = await sendMessage(listener, {
+    channel: 'hxegine',
+    type: 'playMove',
+    uci: 'bad',
+  });
+  assert.equal(invalid.ret, true);
+  assert.deepEqual(invalid.response, { ok: false, error: 'Invalid move' });
+
+  const missingBoard = await sendMessage(listener, {
+    channel: 'hxegine',
+    type: 'playMove',
+    uci: 'e2e4',
+  });
+  assert.deepEqual(missingBoard.response, {
+    ok: false,
+    error: 'Chessboard not found on this page',
+  });
+
+  const promotion = await sendMessage(listener, {
+    channel: 'hxegine',
+    type: 'choosePromotion',
+    piece: 'k',
+  });
+  assert.deepEqual(promotion.response, { ok: true, chosen: false });
+});
+
+test('content dispatches synthetic click-mode pointer and mouse events on the board', async () => {
+  const rect = { left: 100, top: 50, width: 800, height: 800 };
+  const { listener, makeNode, sandbox } = createSandbox({ boards: [] });
+  const board = makeBoard(makeNode, rect);
+  board.events = [];
+  sandbox.document.querySelectorAll = () => [board];
+
+  const result = await sendMessage(listener, {
+    channel: 'hxegine',
+    type: 'playMove',
+    uci: 'e2e4',
+    color: 'w',
+    mode: 'click',
+    variation: 0,
+  });
+  assert.deepEqual(result.response, {
+    ok: true,
+    dispatched: true,
+    site: 'chess.com',
+    mode: 'click',
+    uci: 'e2e4',
+  });
+  assert.deepEqual(
+    board.events.map((event) => event.type),
+    [
+      'pointermove', 'mousemove',
+      'pointerdown', 'mousedown',
+      'pointerup', 'mouseup', 'click',
+      'pointermove', 'mousemove',
+      'pointerdown', 'mousedown',
+      'pointerup', 'mouseup', 'click',
+    ],
+  );
+  const firstDown = board.events.find((event) => event.type === 'pointerdown');
+  const lastClick = board.events.filter((event) => event.type === 'click')[1];
+  assert.equal(firstDown.clientX, 550);
+  assert.equal(firstDown.clientY, 700);
+  assert.equal(firstDown.buttons, 1);
+  assert.equal(firstDown.pointerType, 'mouse');
+  assert.equal(firstDown.isPrimary, true);
+  assert.equal(lastClick.clientX, 550);
+  assert.equal(lastClick.clientY, 500);
+  assert.equal(lastClick.button, 0);
+  assert.ok(board.events.every((event) => event.bubbles === true && event.cancelable === true));
+  assert.ok(board.events.filter((event) => event.type === 'pointermove').every((event) => event.buttons === 0));
+});

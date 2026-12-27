@@ -83,3 +83,8 @@ chess_detection.onnx
 # Keep the Android Stockfish source recipe tracked; downloaded binaries stay ignored.
 !tool/stockfish/
 !tool/stockfish/**
+
+# Web extension vendored binaries and prepared assets (created by tool/prepare_extension.py)
+extension/src/vendor/
+extension/src/assets/chess_detection.onnx
+extension/src/assets/maia2_moves.txt

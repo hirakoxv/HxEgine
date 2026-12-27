@@ -1,0 +1,10 @@
+{
+  "name": "hxegine-extension",
+  "version": "3.8.0",
+  "private": true,
+  "type": "module",
+  "description": "Test harness for the HxEgine cross-browser WebExtension.",
+  "scripts": {
+    "test": "node --test tests"
+  }
+}

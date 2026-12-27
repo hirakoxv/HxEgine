@@ -28,6 +28,20 @@ Calibration, arrow appearance and human-like regressions run without a capture d
 
 After building the desktop runtime, run `flutter analyze` and `flutter test` from `app/`. `HXEGINE_LIBRARY_PATH` selects an explicit runtime library. Optional tests use `HXEGINE_STOCKFISH`, `HXEGINE_MODEL` and `HXEGINE_ORT`; each ignored test explains its prerequisites. Run input tests only against their owned, unobstructed fixture window.
 
+## Web extension checks
+
+From the repository root with Node.js 22+ and Python 3.10+:
+
+```sh
+node --test extension/tests/*.test.mjs
+python3 tool/prepare_extension.py --check
+python3 tool/package_extension.py
+```
+
+The Node suites cover settings validation and persistence, chess/FEN/calibration and live tracking, vision preprocessing/detection search, Maia encoding/odds/sampling, human timing/selection/tracker logic, shared SVG arrow geometry/rendering, Stockfish UCI protocol against a mock worker, content-script messaging/overlay/input synthesis and runtime configure/stop/launch/error/diagnostics/color-detection paths. `prepare_extension.py --check` verifies all seven prepared asset/vendor hashes without downloading. `package_extension.py` verifies pinned payloads, the manifest version against `app/pubspec.yaml` and excludes tests/`package.json`; CI also inspects both ZIPs for required files and leaked development files.
+
+CI jobs `Web extension packages` (Ubuntu: syntax checks, unit tests, asset preparation, Chromium/Firefox packaging and content checks) and `Safari extension (unsigned)` (macOS: Xcode conversion and unsigned `xcodebuild`) run in `.github/workflows/native.yml`. The Safari app has not been validated locally on non-macOS hosts; only the macOS CI job can build it. Real browser interaction (screen-share picker, live capture, move input on each supported site, Maia runtime download in Cache Storage, Firefox temporary add-on load) still requires manual acceptance in Chromium, Firefox and a signed Safari build; timing and move-selection behavior is covered by unit tests and shared logic parity, not a live site test.
+
 ## Maia human mode
 
 Unit tests in `native/runtime/tests/maia.rs` check the board encoding against Maia-2's own preprocessing on 44 reference positions (Black to move, en passant, castling, promotion), the move vocabulary and rating bands, odds and sampling, the blunder check, the opening rule and safe installation of the download. Two ignored tests need the real model:

@@ -1,0 +1,81 @@
+{
+  "vendor": [
+    {
+      "name": "Stockfish 19 lite single (WASM)",
+      "version": "19.0.0",
+      "license": "GPL-3.0-or-later",
+      "copyright": "Copyright (C) 2004-2026 The Stockfish developers; Chess.com, LLC",
+      "source": "https://github.com/official-stockfish/Stockfish/tree/sf_19",
+      "package": "https://unpkg.com/stockfish@19.0.0/bin/",
+      "target_dir": "src/vendor/stockfish",
+      "files": [
+        {
+          "name": "stockfish-19-lite-single.js",
+          "url": "https://unpkg.com/stockfish@19.0.0/bin/stockfish-19-lite-single.js",
+          "size": 21415,
+          "sha256": "d3344124ab067fb0b90ee77873bb8e9fbf5fc01bc525fe714b0f942581e889e6"
+        },
+        {
+          "name": "stockfish-19-lite-single.wasm",
+          "url": "https://unpkg.com/stockfish@19.0.0/bin/stockfish-19-lite-single.wasm",
+          "size": 1787571,
+          "sha256": "57ac2d72312aba346760e3f173f687a8c211208e97a87268436f7f0e10bb5387"
+        }
+      ]
+    },
+    {
+      "name": "ONNX Runtime Web",
+      "version": "1.31.1",
+      "license": "MIT",
+      "copyright": "Copyright (c) Microsoft Corporation. All rights reserved.",
+      "source": "https://github.com/microsoft/onnxruntime",
+      "package": "https://unpkg.com/onnxruntime-web@1.31.1/dist/",
+      "target_dir": "src/vendor/ort",
+      "files": [
+        {
+          "name": "ort.wasm.bundle.min.mjs",
+          "url": "https://unpkg.com/onnxruntime-web@1.31.1/dist/ort.wasm.bundle.min.mjs",
+          "size": 77024,
+          "sha256": "51bd7168175767324ab0acfcfc4ca94a096a3826e3ebac9ccc4f195eb865f8dd"
+        },
+        {
+          "name": "ort-wasm-simd-threaded.mjs",
+          "url": "https://unpkg.com/onnxruntime-web@1.31.1/dist/ort-wasm-simd-threaded.mjs",
+          "size": 24738,
+          "sha256": "30ed0b5cd1182ede931fea448afb567d4dc705ec957af09f108a2be5f770dac3"
+        },
+        {
+          "name": "ort-wasm-simd-threaded.wasm",
+          "url": "https://unpkg.com/onnxruntime-web@1.31.1/dist/ort-wasm-simd-threaded.wasm",
+          "size": 14848852,
+          "sha256": "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d"
+        }
+      ]
+    }
+  ],
+  "assets": [
+    {
+      "name": "Bundled chess board detection model",
+      "source": "assets/models/chess_detection.onnx",
+      "target": "src/assets/chess_detection.onnx",
+      "size": 9897051,
+      "sha256": "c5dd2f875f6f7efcc12a40ccd15bbb57158a558ac6206949c63bb804b2086c91"
+    },
+    {
+      "name": "Maia-2 move vocabulary",
+      "source": "native/runtime/src/maia2_moves.txt",
+      "target": "src/assets/maia2_moves.txt",
+      "size": 9488,
+      "sha256": "5928290680ca9062d88193e082672465a4eba8a1e5a8172c4eb7262bf763581c"
+    }
+  ],
+  "runtime_model": {
+    "name": "Maia-2 rapid ONNX model",
+    "filename": "maia2-rapid.onnx",
+    "url": "https://github.com/OTAKUWeBer/ChessPilot/releases/download/maia2-model-v1/maia2-rapid.onnx",
+    "size": 42524681,
+    "sha256": "07f9eb965fa4c07aa5311d55f4173efa30dca13daed721ac25d1e5f3c3c3d352",
+    "license": "MIT",
+    "copyright": "Copyright (c) 2024 CSSLab, University of Toronto"
+  }
+}

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>HxEgine</title>
+    <link rel="stylesheet" href="dashboard.css" />
+  </head>
+  <body>
+    <div class="backdrop" aria-hidden="true"></div>
+    <main class="shell" id="shell">
+      <header class="header" id="header">
+        <button
+          type="button"
+          class="icon-button"
+          id="back-button"
+          data-action="back"
+          title="Back to the color screen (Esc)"
+          aria-label="Back to the color screen"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+        </button>
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true"><span></span></span>
+          <span class="brand-name">HxEgine</span>
+        </div>
+        <button
+          type="button"
+          class="icon-button"
+          id="shortcuts-button"
+          data-action="shortcuts"
+          title="Shortcuts"
+          aria-label="Shortcuts"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="2.5" y="5.5" width="19" height="13" rx="2" />
+            <path d="M6 9.5h.01M9.5 9.5h.01M13 9.5h.01M16.5 9.5h.01M6 12.5h.01M9.5 12.5h.01M13 12.5h.01M16.5 12.5h.01M7.5 15.5h9" />
+          </svg>
+        </button>
+      </header>
+      <div id="banner"></div>
+      <div id="screen"></div>
+    </main>
+    <div id="modal-root"></div>
+    <script src="shared/arrows.js"></script>
+    <script type="module" src="dashboard.js"></script>
+  </body>
+</html>

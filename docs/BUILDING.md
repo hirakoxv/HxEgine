@@ -304,6 +304,36 @@ Release-mode output: **`app/build/app/outputs/flutter-apk/app-release.apk`**. Gr
 
 Use the normal build command shown above when changing build modes. With Flutter 3.38.6, adding `--no-pub` can retain development-plugin registration from a previous debug build and fail release compilation. The normal command regenerates the plugin registration. The release-mode APK has built locally; physical-phone acceptance so far refers to the earlier debug engineering build.
 
+## Web extension (Chromium, Firefox, Safari)
+
+The extension uses Python 3.10+ with only the standard library for preparation and packaging, Node.js 22+ for its unit tests, and optionally macOS with Xcode for the Safari build. Vendored engine/runtime binaries are pinned in `extension/third_party.json` and are not committed.
+
+From the repository root:
+
+```sh
+python3 tool/prepare_extension.py
+python3 tool/prepare_extension.py --check
+node --test extension/tests/*.test.mjs
+python3 tool/package_extension.py
+```
+
+Outputs under ignored `build/extension/`:
+
+- `hxegine-<version>-chromium.zip` and the staged `hxegine-<version>-chromium/` folder
+- `hxegine-<version>-firefox.zip` and the staged `hxegine-<version>-firefox/` folder
+- `hxegine-<version>-safari/` staged unsigned MV3 source
+
+The script verifies Stockfish 19 lite single and ONNX Runtime Web 1.31.1 sizes and SHA-256 hashes, copies the bundled board detection model and Maia-2 vocabulary, checks the manifest version against `app/pubspec.yaml`, and excludes `extension/package.json` and tests from packages. `--targets chromium,firefox,safari` limits the output; `prepare_extension.py --cache-dir DIR` uses local pinned downloads instead of the network.
+
+On macOS with Xcode command line tools, convert and build the unsigned Safari app:
+
+```sh
+python3 tool/prepare_extension.py
+bash tool/build_safari.sh
+```
+
+`tool/build_safari.sh` runs `xcrun safari-web-extension-converter` and `xcodebuild` with signing disabled, producing `build/extension/safari-derived/Build/Products/Release/HxEgine.app`. Distribution requires Apple Developer ID signing and notarization in Xcode; see [docs/EXTENSION.md](EXTENSION.md) for signing steps and browser loading instructions. CI jobs `Web extension packages` and `Safari extension (unsigned)` run the same commands in `.github/workflows/native.yml`.
+
 ## Install or verify a build
 
 Use [INSTALLING.md](INSTALLING.md) for installation and first launch. Developer ADB/device checks, installer smoke tests and platform evidence are in [TESTING.md](TESTING.md). Release signing/version maintenance is in [RELEASING.md](RELEASING.md).

@@ -1,0 +1,63 @@
+{
+  "manifest_version": 3,
+  "name": "HxEgine",
+  "short_name": "HxEgine",
+  "version": "3.8.0",
+  "description": "Live Stockfish and Maia move arrows with human-like play over supported chess sites.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "hxegine@hirakox.github.io",
+      "strict_min_version": "128.0",
+      "data_collection_permissions": {
+        "required": ["none"]
+      }
+    }
+  },
+  "action": {
+    "default_title": "Open HxEgine",
+    "default_icon": {
+      "16": "assets/icons/icon-16.png",
+      "32": "assets/icons/icon-32.png",
+      "48": "assets/icons/icon-48.png",
+      "128": "assets/icons/icon-128.png"
+    }
+  },
+  "icons": {
+    "16": "assets/icons/icon-16.png",
+    "32": "assets/icons/icon-32.png",
+    "48": "assets/icons/icon-48.png",
+    "128": "assets/icons/icon-128.png"
+  },
+  "background": {
+    "scripts": ["src/background.js"]
+  },
+  "permissions": ["storage", "unlimitedStorage", "tabs"],
+  "host_permissions": [
+    "https://*.chess.com/*",
+    "https://lichess.org/*",
+    "https://*.chess24.com/*",
+    "https://*.chess.org/*",
+    "https://github.com/OTAKUWeBer/*",
+    "https://objects.githubusercontent.com/*",
+    "https://release-assets.githubusercontent.com/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.chess.com/*",
+        "https://lichess.org/*",
+        "https://*.chess24.com/*",
+        "https://*.chess.org/*"
+      ],
+      "js": ["src/shared/arrows.js", "src/content/content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "options_ui": {
+    "page": "src/dashboard.html",
+    "open_in_tab": true
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  }
+}

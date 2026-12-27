@@ -3,10 +3,10 @@ name: Rust and Flutter desktop
 on:
   push:
     branches: [main]
-    paths: ['app/**', 'native/**', 'tool/**', 'packaging/**', 'assets/models/chess_detection.onnx*', 'assets/**', 'engine_config.txt', 'LICENSE', '.gitattributes', '.github/workflows/native.yml']
+    paths: ['app/**', 'native/**', 'extension/**', 'tool/**', 'packaging/**', 'assets/models/chess_detection.onnx*', 'assets/**', 'engine_config.txt', 'LICENSE', '.gitattributes', '.github/workflows/native.yml']
   pull_request:
     branches: [main]
-    paths: ['app/**', 'native/**', 'tool/**', 'packaging/**', 'assets/models/chess_detection.onnx*', 'assets/**', 'engine_config.txt', 'LICENSE', '.gitattributes', '.github/workflows/native.yml']
+    paths: ['app/**', 'native/**', 'extension/**', 'tool/**', 'packaging/**', 'assets/models/chess_detection.onnx*', 'assets/**', 'engine_config.txt', 'LICENSE', '.gitattributes', '.github/workflows/native.yml']
   workflow_dispatch:
     inputs:
       build_android:
@@ -67,6 +67,111 @@ jobs:
         with:
           name: HxEgine-android-candidates
           path: dist/*/android/*.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+  extension:
+    name: Web extension packages
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check extension scripts and tools
+        run: |
+          for file in extension/src/background.js extension/src/dashboard.js extension/src/engine.js extension/src/ml-worker.js extension/src/runtime.js extension/src/content/content.js extension/src/shared/*.js; do
+            node --check "$file"
+          done
+          python3 -m py_compile tool/prepare_extension.py tool/package_extension.py
+          bash -n tool/build_safari.sh
+      - name: Run extension unit tests
+        run: node --test extension/tests/*.test.mjs
+      - name: Prepare pinned engine and model assets
+        run: python3 tool/prepare_extension.py
+      - name: Verify pinned assets
+        run: python3 tool/prepare_extension.py --check
+      - name: Package Chromium and Firefox extensions
+        run: python3 tool/package_extension.py --targets chromium,firefox
+      - name: Check package contents
+        run: |
+          python3 - <<'PY'
+          import json
+          import pathlib
+          import zipfile
+
+          version = json.loads(
+              pathlib.Path('extension/manifest.chromium.json').read_text(encoding='utf-8')
+          )['version']
+          required = {
+              'manifest.json',
+              'LICENSE',
+              'THIRD_PARTY_NOTICES.md',
+              'assets/chess_detection.onnx',
+              'src/vendor/stockfish/stockfish-19-lite-single.js',
+              'src/vendor/ort/ort-wasm-simd-threaded.wasm',
+              'src/shared/arrows.js',
+              'src/content/content.js',
+              'src/dashboard.js',
+          }
+          for target in ('chromium', 'firefox'):
+              archive = pathlib.Path(f'build/extension/hxegine-{version}-{target}.zip')
+              with zipfile.ZipFile(archive) as bundle:
+                  names = set(bundle.namelist())
+                  manifest = json.loads(bundle.read('manifest.json'))
+              missing = sorted(required - names)
+              if missing:
+                  raise SystemExit(f'{archive.name} is missing {missing}')
+              leaked = sorted(
+                  name for name in names
+                  if 'tests/' in name or name.endswith('.test.mjs') or name.endswith('package.json')
+              )
+              if leaked:
+                  raise SystemExit(f'{archive.name} contains development files {leaked}')
+              if manifest.get('version') != version:
+                  raise SystemExit(f'{archive.name} manifest version {manifest.get("version")} != {version}')
+          print(f'checked Chromium and Firefox packages for {version}')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HxEgine-extension-chromium
+          path: build/extension/hxegine-*-chromium.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HxEgine-extension-firefox
+          path: build/extension/hxegine-*-firefox.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+  safari:
+    name: Safari extension (unsigned)
+    runs-on: macos-15-intel
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare pinned engine and model assets
+        run: python3 tool/prepare_extension.py
+      - name: Verify pinned assets
+        run: python3 tool/prepare_extension.py --check
+      - name: Convert and build the unsigned Safari app
+        run: bash tool/build_safari.sh
+      - name: Archive the unsigned Safari app
+        run: |
+          version="$(python3 -c "import json; print(json.load(open('extension/manifest.chromium.json'))['version'])")"
+          app="$(find build/extension/safari-derived/Build/Products/Release -maxdepth 1 -name '*.app' -print -quit)"
+          test -n "$app" || { echo "unsigned Safari app bundle not found" >&2; exit 1; }
+          ditto -c -k --sequesterRsrc --keepParent "$app" "build/extension/HxEgine-$version-safari-unsigned.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HxEgine-extension-safari-unsigned
+          path: build/extension/HxEgine-*-safari-unsigned.zip
           if-no-files-found: error
           compression-level: 0
           retention-days: 7

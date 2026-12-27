@@ -53,16 +53,23 @@ jobs:
           for row in $(gh run list --workflow native.yml --branch main --status success --limit 30 --json databaseId,headSha --jq '.[]|"\(.databaseId):\(.headSha)"'); do
             id="${row%%:*}"; sha="${row#*:}"
             git merge-base --is-ancestor "$sha" "$tag_sha" || continue
-            changed="$(git diff --name-only "$sha" "$tag_sha" | grep -E '^(app/|native/|tool/|packaging/|assets/|engine_config\.txt$|LICENSE$|\.gitattributes$|\.github/workflows/native\.yml$)' || true)"
+            changed="$(git diff --name-only "$sha" "$tag_sha" | grep -E '^(app/|native/|extension/|tool/|packaging/|assets/|engine_config\.txt$|LICENSE$|\.gitattributes$|\.github/workflows/native\.yml$)' || true)"
             if [ -z "$changed" ]; then
               artifacts="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" --jq '[.artifacts[]|select(.expired|not)|.name]|join(" ")')"
-              case " $artifacts " in *" HxEgine-android-candidates "*) ;; *) continue ;; esac
+              missing=""
+              for required in HxEgine-android-candidates HxEgine-extension-chromium HxEgine-extension-firefox HxEgine-extension-safari-unsigned; do
+                case " $artifacts " in *" $required "*) ;; *) missing="$missing $required" ;; esac
+              done
+              if [ -n "$missing" ]; then
+                echo "Run $id at $sha is missing artifacts:$missing"
+                continue
+              fi
               echo "Using run $id at $sha"
               echo "run=$id" >> "$GITHUB_OUTPUT"
               exit 0
             fi
           done
-          echo "::error::No successful main build with Android packages matches $TAG. Push to main, wait for CI, then re-run this workflow."
+          echo "::error::No successful main build with Android and extension packages matches $TAG. Push to main, wait for CI, then re-run this workflow."
           exit 1
 
       - name: Download the packages
@@ -92,6 +99,9 @@ jobs:
           pick "hxegine_${V}_amd64.deb" out "HxEgine-$V-Linux.deb"
           pick "HxEgine-$V-linux-x64-setup.run" out "HxEgine-$V-Linux-Setup.run"
           for abi in armv7 arm64 x86_64 universal; do pick "HxEgine-$V-android-$abi.apk" apk-in; done
+          pick "hxegine-$V-chromium.zip" out "HxEgine-$V-Extension-Chromium.zip"
+          pick "hxegine-$V-firefox.zip" out "HxEgine-$V-Extension-Firefox.zip"
+          pick "HxEgine-$V-safari-unsigned.zip" out "HxEgine-$V-Extension-Safari-Unsigned.zip"
           chmod +x "out/HxEgine-$V-Linux-Portable"
 
       - name: Sign the Android packages with the maintainer key

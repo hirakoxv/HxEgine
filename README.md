@@ -1,8 +1,9 @@
 # HxEgine
 
-Offline chess board detection and Stockfish automation for desktop and Android.
-HxEgine reads the board from a shared screen, finds the position, asks Stockfish
-(or Maia-2 in human mode) for the move, and plays it with drag or click input.
+Offline chess board detection and Stockfish automation for desktop, Android and the
+browser. HxEgine reads the board from a shared screen, finds the position, asks
+Stockfish (or Maia-2 in human mode) for the move, and plays it with drag or click
+input.
 
 Everything during play stays on the device. A network connection is needed only
 for the one-time engine/model download and optional update checks.
@@ -19,7 +20,8 @@ for the one-time engine/model download and optional update checks.
 - Manual board calibration fallback in Diagnostics: board rectangle, fallback color, and corrected FEN when automatic detection or piece reading fails
 - Human-like play: complexity-aware randomized think delay, occasional longer pauses, time-control timing profiles, varied pointer/touch trajectories, optional performance/IPR and strong-move streak guards, and session rest breaks
 - Global shortcuts on desktop and a floating control bubble on Android
-- Windows, Linux, macOS and Android builds
+- Cross-browser WebExtension for Chromium, Firefox and Safari with the same engines, arrows, arrow styling, human-like play, auto-play, manual calibration and diagnostics on supported chess sites (chess.com, lichess.org, chess24.com, chess.org)
+- Windows, Linux, macOS, Android and browser extension builds
 
 ## Download
 
@@ -41,8 +43,10 @@ flutter pub get
 flutter build linux --release
 ```
 
-Android and desktop CI are defined in
-[.github/workflows/native.yml](.github/workflows/native.yml).
+Android, desktop and web extension CI are defined in
+[.github/workflows/native.yml](.github/workflows/native.yml). The browser extension has
+its own preparation, packaging and Safari/Xcode steps in
+[docs/EXTENSION.md](docs/EXTENSION.md).
 
 ## Usage
 
@@ -91,6 +95,18 @@ pick a fallback color for Auto, and optionally store a corrected FEN. The
 corrected FEN is only used when automatic piece reading fails; its active side
 follows the selected Play/Auto color, and manual calibration can be cleared at
 any time.
+
+### Browser extension
+
+The WebExtension targets Chromium 116+, Firefox 128+ and Safari via Xcode conversion. It
+only automates the four supported chess sites listed above (chess.com, lichess.org,
+chess24.com, chess.org); arbitrary non-browser boards are not supported for Play, Auto or
+arrows. Open the dashboard from the toolbar, grant screen capture from the setup card, keep
+the dashboard tab open, and open a supported game in another tab. Maia downloads its model
+once at runtime into browser Cache Storage with size and SHA-256 verification. Stockfish,
+ONNX Runtime Web and the board detector are bundled; no remote code is loaded. See
+[docs/EXTENSION.md](docs/EXTENSION.md) for build, install, Safari signing requirements,
+permissions and troubleshooting.
 
 ## Troubleshooting and logs
 

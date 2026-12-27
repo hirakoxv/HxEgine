@@ -23,6 +23,19 @@ Publisher signing configuration, developer identity verification and the Play Pr
 
 Starting with 3.4.2, desktop application identifiers use `io.github.hirakov.hxegine` as well. If an older desktop copy remains registered after updating, uninstall it to avoid duplicate menu entries or shortcuts.
 
+## Browser extension (Chromium, Firefox, Safari)
+
+The browser extension is published as `HxEgine-VERSION-Extension-Chromium.zip` and `HxEgine-VERSION-Extension-Firefox.zip`; `HxEgine-VERSION-Extension-Safari-Unsigned.zip` is an unsigned macOS developer bundle that must be signed with an Apple Developer ID before normal distribution. Supported hosts are chess.com, lichess.org, chess24.com and chess.org only. CI artifacts are named `HxEgine-extension-chromium`, `HxEgine-extension-firefox` and `HxEgine-extension-safari-unsigned`.
+
+1. Download and extract the Chromium or Firefox ZIP, or build the staged folders as described in [docs/EXTENSION.md](EXTENSION.md).
+2. Chromium: open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked** and select the extracted folder. Firefox: open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on…** and select its `manifest.json` (temporary add-ons reset on browser restart; permanent Firefox distribution requires Mozilla signing).
+3. Click the HxEgine toolbar icon to open the dashboard and keep that tab open.
+4. Press the setup button in the setup card and allow the browser's screen-share prompt for the tab/window showing the chessboard.
+5. Open a game on a supported site in another tab, choose color, engine and settings, then use **Play Next Move**, **Auto Next Moves** or **Live move arrows**.
+6. Maia needs a one-time internet download of `maia2-rapid.onnx` from the pinned GitHub release; it is cached in browser storage and verified by size and SHA-256.
+
+Non-browser boards (desktop apps, other sites, local viewers) cannot be played or annotated by the extension because its content script only runs on the four supported hosts. The extension reduces machine-like timing and move-choice signals but does not guarantee bypassing any chess site's anti-cheat. Safari installation needs a signed app built with Xcode on macOS; see [docs/EXTENSION.md](EXTENSION.md).
+
 ## Windows x64
 
 The installer requires Windows 10 build 17763 or newer and x64 execution support. Native x64 is the tested build; ARM64 emulation has not been verified.

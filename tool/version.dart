@@ -75,6 +75,17 @@ Map<String, String> versionPlan(Directory root, String release) {
       semantic,
       1,
     ),
+    // Browser extension manifests carry the semantic version (no build number).
+    for (final manifest in const [
+      'extension/manifest.chromium.json',
+      'extension/manifest.firefox.json',
+    ])
+      manifest: replaceVersion(
+        read(manifest),
+        RegExp(r'("version"\s*:\s*")[^"]+(")'),
+        semantic,
+        1,
+      ),
   };
 }
 

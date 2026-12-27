@@ -38,6 +38,11 @@ void main() {
     File('${root.path}/app/lib/update_check.dart')
       ..parent.createSync()
       ..writeAsStringSync("const appVersion = '1.2.3';\n");
+    for (final name in ['chromium', 'firefox']) {
+      File('${root.path}/extension/manifest.$name.json')
+        ..parent.createSync()
+        ..writeAsStringSync('{\n  "name": "HxEgine",\n  "version": "1.2.3"\n}\n');
+    }
     final plan = versionPlan(root, '2.0.0-rc.1+5');
     assert(
       plan['app/lib/update_check.dart']!.contains(
@@ -50,6 +55,13 @@ void main() {
       'version = "2.0.0-rc.1"'.allMatches(plan['native/Cargo.lock']!).length ==
           2,
     );
+    for (final name in ['chromium', 'firefox']) {
+      assert(
+        plan['extension/manifest.$name.json']!.contains(
+          '"version": "2.0.0-rc.1"',
+        ),
+      );
+    }
     assert(plan['native/Cargo.lock']!.contains('version = "9.9.9"'));
     assert(
       File(
