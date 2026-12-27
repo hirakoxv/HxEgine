@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "HxEgine",
   "short_name": "HxEgine",
-  "version": "3.8.0",
+  "version": "3.9.0",
   "description": "Live Stockfish and Maia move arrows with human-like play over supported chess sites.",
   "browser_specific_settings": {
     "gecko": {
