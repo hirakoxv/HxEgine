@@ -5,11 +5,14 @@ provides Stockfish, Maia-2 with exact custom Elo, live move arrows, human-like p
 manual calibration and diagnostics on **supported chess sites** — chess.com, lichess.org,
 chess24.com and chess.org.
 
-The extension reads the board from a shared screen or tab using the browser's
-`getDisplayMedia` picker. Everything runs locally in the browser; the only network download is the
-one-time Maia-2 model, fetched at runtime from the pinned GitHub release and verified before use.
-No remote code is loaded under MV3: Stockfish WASM, ONNX Runtime Web WASM/JS and the board
-detection model are packaged inside the extension.
+The extension reads the board in one of two ways. On desktop browsers with
+`getDisplayMedia`, it uses the browser's shared screen or tab picker and the packaged board
+detection model. When `getDisplayMedia` is unavailable — common in mobile Chromium browsers — the
+content script reads piece placement and board orientation directly from the rendered board DOM on
+the active supported chess tab, with no screen-share prompt. Everything runs locally in the
+browser; the only network download is the one-time Maia-2 model, fetched at runtime from the
+pinned GitHub release and verified before use. No remote code is loaded under MV3: Stockfish WASM,
+ONNX Runtime Web WASM/JS and the board detection model are packaged inside the extension.
 
 Anti-detection features reduce machine-like timing and move-choice signals. They do not guarantee
 bypassing any chess site's anti-cheat system, and the extension is used at the operator's own risk.
@@ -19,6 +22,7 @@ bypassing any chess site's anti-cheat system, and the extension is used at the o
 | Browser | Minimum version | Install source |
 | --- | --- | --- |
 | Chromium (Chrome, Edge, Brave, Opera, Vivaldi) | 116 | Load unpacked or the packaged ZIP |
+| Mobile Chromium browsers with extension support | Browser-dependent | Use a build that loads the Chromium ZIP; DOM board reading is used when `getDisplayMedia` is unavailable |
 | Firefox | 128 | Temporary add-on, or signed through addons.mozilla.org |
 | Safari (macOS) | Safari 17+ with Xcode converter output | Requires Apple Developer signing to install permanently |
 
@@ -30,14 +34,16 @@ Supported sites are the four hosts matched by the content script:
 - `https://*.chess.org/*`
 
 **Non-browser boards are not supported for play or arrows in the extension.** The content script
-is the only component that locates the board DOM, draws the arrow overlay and synthesizes pointer
-input; it is injected only on the four hosts above. Opening HxEgine on an arbitrary desktop app,
-a local board viewer, another chess site or a browser window outside those hosts still captures
-the screen for detection/diagnostics, but Play, Auto and live arrows report that no supported
-chess tab is open.
+is the only component that locates the board DOM, draws the arrow overlay, reads DOM board state
+and synthesizes pointer input; it is injected only on the four hosts above. Opening HxEgine on an
+arbitrary desktop app, a local board viewer, another chess site or a browser window outside those
+hosts can still use screen capture for detection/diagnostics where `getDisplayMedia` exists, but
+Play, Auto and live arrows report that no supported chess tab is open. On browsers without
+`getDisplayMedia`, board reading works only on supported tabs through the content script.
 
-Site DOM changes can break board discovery, arrow alignment or move input. The selectors live in
-`extension/src/content/content.js`; fix them there when a supported site changes its markup.
+Site DOM changes can break board discovery, DOM piece reading, arrow alignment or move input. The
+selectors and parsers live in `extension/src/content/content.js`; fix them there when a supported
+site changes its markup.
 
 ## Build the extension
 
@@ -124,13 +130,17 @@ are not ready-to-run signed Safari releases.
 
 ## Use
 
-1. Open the dashboard from the extension toolbar button. Keep this tab open while playing:
-   hidden background pages and service workers throttle timers, so the visible dashboard owns the
-   engines, screen capture and live arrows.
-2. In the setup card, press the setup button (shown as **Try again** while initializing) to grant
-   the browser's screen-share prompt. Pick the tab, window or screen that shows the board. The
-   request must come from that click so the browser keeps transient activation.
-3. Open a game on one of the supported sites in a regular tab. The content script injects there.
+1. Open a supported game in a regular tab, then open the dashboard from the extension toolbar
+   button. Keep the dashboard tab open while playing: hidden background pages and service workers
+   throttle timers, so the visible dashboard owns the engines, observation loop and live arrows.
+2. In the setup card, press the setup button (shown as **Try again** while initializing). On
+   browsers with `getDisplayMedia`, this requests the browser's screen-share prompt; pick the tab,
+   window or screen that shows the board. The request must come from that click so the browser
+   keeps transient activation. When `getDisplayMedia` is unavailable, the same button reads the
+   active supported chess tab's board DOM instead and needs no screen-share permission.
+3. The content script injects on the four supported sites. In screen-capture mode, the board can
+   be any visible board for detection and diagnostics, but Play, Auto and arrows still require an
+   active supported chess tab. In DOM mode, the board is read directly from that tab.
 4. Choose **Auto**, **White** or **Black**. Auto finds your side from the bottom of the board
    after the board is read.
 5. Choose **Stockfish** (depth 10–30) or **Maia** (rating slider, **Custom Elo** accepts any whole
@@ -146,11 +156,13 @@ are not ready-to-run signed Safari releases.
    opponent to move, and continues until the game ends or you press **Stop**.
 
 The arrow overlay is drawn on the chess tab above the board and is click-through. While Auto is
-running, live arrows update on your turn. If the board is not recognized, open **Diagnostics /
-logs** from the help menu and use **Manual calibration**: enter the board rectangle in percent of
-the captured frame or press **Use detected**, pick a fallback color for Auto, and optionally store
-a corrected FEN. The corrected FEN is only used when automatic reading fails; **Copy logs** and
-**Download logs** export the capture log.
+running, live arrows update on your turn. If screen-captured board detection fails, open
+**Diagnostics / logs** from the help menu and use **Manual calibration**: enter the board
+rectangle in percent of the captured frame or press **Use detected**, pick a fallback color for
+Auto, and optionally store a corrected FEN. The corrected FEN is used when automatic reading
+fails; **Copy logs** and **Download logs** export the log. In DOM mode the board rectangle comes
+from the page layout, so screen-rectangle calibration is skipped; the corrected FEN fallback is
+still available.
 
 ### Keyboard shortcuts in the dashboard
 
@@ -176,11 +188,12 @@ dialogs.
 - Host permissions: the four supported chess sites for the content script, and the GitHub release
   hosts (`github.com/OTAKUWeBer`, `objects.githubusercontent.com`,
   `release-assets.githubusercontent.com`) for the one-time Maia download.
-- `getDisplayMedia` screen capture: the browser shows a picker every session; capture stops when
-  you stop sharing or close the dashboard.
-- Board detection, Stockfish, Maia inference, calibration and diagnostics run locally. No board
-  image, FEN or game data leaves the browser. The Maia download request reveals only the model
-  URL fetch to GitHub.
+- `getDisplayMedia` screen capture (only when supported): the browser shows a picker every
+  session; capture stops when you stop sharing or close the dashboard. Browsers without this API
+  use the content script's DOM reader instead and never request screen sharing.
+- Board detection, DOM reading, Stockfish, Maia inference, calibration and diagnostics run
+  locally. No board image, FEN or game data leaves the browser. The Maia download request reveals
+  only the model URL fetch to GitHub.
 
 Third-party components and licenses are listed in `extension/THIRD_PARTY_NOTICES.md` and bundled in
 the packaged extension. The Maia model is downloaded at runtime and is not part of the archive.
@@ -189,8 +202,13 @@ the packaged extension. The Maia model is downloaded at runtime and is not part 
 
 - **"Chess page is not reachable" / no supported tab**: keep the game open in a regular tab on one
   of the four supported hosts and reload it after installing the extension.
+- **"Chessboard was not found on the active chess tab" / "Chessboard pieces could not be read"**:
+  this comes from DOM board reading when `getDisplayMedia` is unavailable. Keep the supported game
+  tab open and visible, wait for the board to finish loading, then press **Try again**. If the site
+  changed its markup, update the selectors/parser in `extension/src/content/content.js`.
 - **"Screen sharing was cancelled"**: press the setup button again and allow the share picker.
   Capture stops if you press the browser's Stop sharing control; reconnect from the setup card.
+  On mobile browsers without `getDisplayMedia`, the setup button uses DOM reading instead.
 - **Black frames or "Capture produced no frames"**: share the window or tab showing the board, not
   a minimized window. On some systems sharing an entire screen is more reliable than a single tab.
 - **Maia download fails**: check network access to GitHub release assets, then retry from the
@@ -205,8 +223,9 @@ the packaged extension. The Maia model is downloaded at runtime and is not part 
 
 `node --test extension/tests/*.test.mjs` covers settings validation, chess/FEN/calibration, vision
 preprocessing and board search, Maia encoding and human-mode logic, arrow geometry/rendering,
-Stockfish worker protocol (mock worker), content-script message handling/input synthesis and runtime
-configure/stop/launch/error/diagnostics/color detection paths.
+Stockfish worker protocol (mock worker), content-script message handling, DOM piece extraction,
+input synthesis and runtime configure/stop/launch/error/diagnostics/color detection plus DOM
+fallback paths.
 
 GitHub Actions `.github/workflows/native.yml` runs these tests, checks pinned assets, packages the
 Chromium and Firefox ZIPs (`HxEgine-extension-chromium`, `HxEgine-extension-firefox`) and builds

@@ -58,6 +58,21 @@ const SITE_TABS = [
   'https://*.chess24.com/*',
   'https://*.chess.org/*',
 ];
+const CHESSBOARD_CLASS_ID = 12;
+const PIECE_CLASS_IDS = {
+  p: 0,
+  r: 1,
+  n: 2,
+  b: 3,
+  q: 4,
+  k: 5,
+  P: 6,
+  R: 7,
+  N: 8,
+  B: 9,
+  Q: 10,
+  K: 11,
+};
 
 export function fail(message, kind = 'error') {
   const error = new Error(message);
@@ -181,6 +196,12 @@ function isPlayError(error, kind) {
   return Boolean(error && error.kind === kind);
 }
 
+function withFenSide(fen, color) {
+  const fields = String(fen).trim().split(/\s+/);
+  fields[1] = color;
+  return fields.join(' ');
+}
+
 function convertDetectedBoard(value) {
   if (!value) return null;
   const board = value.board ?? value;
@@ -199,6 +220,7 @@ export class ExtensionRuntime {
     this.color = null;
     this.engineReady = false;
     this.captureReady = false;
+    this._captureMode = null;
     this.busy = false;
     this.operation = null;
     this.status = 'Choose your color';
@@ -260,6 +282,10 @@ export class ExtensionRuntime {
     return this._ensureEngine();
   }
 
+  get captureMode() {
+    return this._captureMode;
+  }
+
   // ---------------------------------------------------------------------------
   // Public presentation surface
 
@@ -290,6 +316,7 @@ export class ExtensionRuntime {
       engine_ready: this.engineReady,
       capture_ready: this.captureReady,
       automation_ready: this.captureReady,
+      capture_mode: this._captureMode,
       confirmed_fen: this.lastFen ? this.lastFen : null,
       auto_mode: this.autoMode,
       auto_available: this._autoAvailable(),
@@ -456,9 +483,17 @@ export class ExtensionRuntime {
     }
   }
 
+  _screenCaptureSupported() {
+    return Boolean(globalThis.navigator?.mediaDevices?.getDisplayMedia);
+  }
+
   async initializeCapture() {
     try {
-      await this._launch('initialize_capture', (id) => this._initializeCaptureTask(id));
+      if (this._screenCaptureSupported()) {
+        await this._launch('initialize_capture', (id) => this._initializeCaptureTask(id));
+      } else {
+        await this._launch('initialize_capture', (id) => this._initializeDomTask(id));
+      }
     } catch (error) {
       this._reportCommandError(error);
     }
@@ -474,6 +509,7 @@ export class ExtensionRuntime {
   }
 
   async _initializeCaptureTask(id) {
+    this._captureMode = 'screen';
     if (!navigator.mediaDevices?.getDisplayMedia) {
       throw fail('Screen capture is unavailable in this browser');
     }
@@ -532,6 +568,35 @@ export class ExtensionRuntime {
     } catch (error) {
       for (const t of stream.getTracks()) t.stop();
       this._cleanupCapture();
+      throw error;
+    }
+  }
+
+  async _initializeDomTask(id) {
+    this._captureMode = 'dom';
+    this.captureReady = false;
+    this.live = null;
+    this.status = 'Checking chess board...';
+    this.emit();
+    try {
+      const raw = await this._rawObserve(id, false);
+      if (this.generation !== id) return;
+      const board = raw.boxes.find((box) => box.class_id === CHESSBOARD_CLASS_ID);
+      if (!board) throw fail('Chessboard was not found on the active chess tab', 'detection');
+      const readable = this._readBoard(raw, 'w', raw.boxes, {
+        ...this.settings,
+        manualBoard: null,
+      });
+      if (!readable) {
+        throw fail('Chessboard pieces could not be read on the active chess tab', 'detection');
+      }
+      this.captureReady = true;
+      this.status = 'Ready to play';
+      this.lastDetectionError = null;
+      this.log('info', `Board observation ready from ${raw.site ?? 'chess page'} DOM`);
+    } catch (error) {
+      this.captureReady = false;
+      this.lastDetectionError = error?.message ?? String(error);
       throw error;
     }
   }
@@ -819,6 +884,9 @@ export class ExtensionRuntime {
   }
 
   async previewFrame() {
+    if (this._captureMode === 'dom') {
+      throw fail('Board is read from the page DOM; no screen capture frame is available');
+    }
     if (!this.captureReady) throw fail('Screen capture is not ready');
     const frame = await this._grabFrame();
     let boxes = [];
@@ -883,6 +951,7 @@ export class ExtensionRuntime {
       },
       capture: {
         ready: this.captureReady,
+        mode: this._captureMode,
         width: calibration?.width ?? 0,
         height: calibration?.height ?? 0,
         age_ms: calibration ? Date.now() - calibration.capturedAt : null,
@@ -1243,7 +1312,88 @@ export class ExtensionRuntime {
   // ---------------------------------------------------------------------------
   // Detection and observation
 
+  _domOrientation(raw) {
+    if (this._captureMode !== 'dom') return null;
+    return raw?.orientation === 'w' || raw?.orientation === 'b' ? raw.orientation : null;
+  }
+
+  _readBoard(raw, player, boxes, settings) {
+    const display = this._domOrientation(raw);
+    const board = readBoard(display ?? player, boxes, settings);
+    if (!board || !display || display === player) return board;
+    return { ...board, fen: withFenSide(board.fen, player) };
+  }
+
+  _sameSource(a, b) {
+    return this._captureMode === 'dom' || sameCaptureSource(a, b);
+  }
+
+  _calibrateRaw(raw, settings = this.settings) {
+    const effective =
+      this._captureMode === 'dom' ? { ...settings, manualBoard: null } : settings;
+    return calibrateBoxes(raw.boxes, effective, raw.source.width, raw.source.height);
+  }
+
+  async _domPositions() {
+    let response;
+    try {
+      response = await this._contentMessage({ type: 'observeBoard' });
+    } catch (error) {
+      throw fail(error?.message ?? String(error), 'detection');
+    }
+    if (!response?.board) {
+      throw fail('Chessboard was not found on the active chess tab', 'detection');
+    }
+    const rect = response.board.rect;
+    if (!rect || !(rect.width > 0) || !(rect.height > 0)) {
+      throw fail('Chessboard has no visible area on the active chess tab', 'detection');
+    }
+    const viewport = response.viewport ?? {};
+    const width =
+      Number(viewport.width) > 0 ? Math.round(Number(viewport.width)) : Math.ceil(rect.left + rect.width);
+    const height =
+      Number(viewport.height) > 0 ? Math.round(Number(viewport.height)) : Math.ceil(rect.top + rect.height);
+    const squareSize = rect.width / 8;
+    const boxes = [
+      {
+        x: rect.left,
+        y: rect.top,
+        width: rect.width,
+        height: rect.height,
+        confidence: 1,
+        class_id: CHESSBOARD_CLASS_ID,
+      },
+    ];
+    const pieceSize = squareSize * 0.9;
+    for (const item of response.pieces ?? []) {
+      const classId = PIECE_CLASS_IDS[item?.piece];
+      if (classId === undefined) continue;
+      const col = Number(item.col);
+      const row = Number(item.row);
+      if (!Number.isInteger(col) || !Number.isInteger(row)) continue;
+      if (col < 0 || col > 7 || row < 0 || row > 7) continue;
+      const cx = rect.left + (col + 0.5) * squareSize;
+      const cy = rect.top + (row + 0.5) * squareSize;
+      boxes.push({
+        x: cx - pieceSize / 2,
+        y: cy - pieceSize / 2,
+        width: pieceSize,
+        height: pieceSize,
+        confidence: 1,
+        class_id: classId,
+      });
+    }
+    return {
+      boxes,
+      source: { x: 0, y: 0, width, height },
+      capturedAt: Date.now(),
+      site: response.site ?? null,
+      orientation: response.orientation ?? null,
+    };
+  }
+
   async _capturePositions(refined) {
+    if (this._captureMode === 'dom') return this._domPositions();
     if (!this.captureReady) throw fail('Screen capture is not ready');
     const frame = await this._grabFrame();
     let result;
@@ -1278,8 +1428,8 @@ export class ExtensionRuntime {
     try {
       raw = await this._capturePositions(refined);
     } catch (error) {
-      if (!this.settings.manualFen) throw error;
       if (error?.kind === 'stopped') throw error;
+      if (this._captureMode === 'dom' || !this.settings.manualFen) throw error;
       const frame = await this._grabFrame();
       raw = {
         boxes: [],
@@ -1288,9 +1438,9 @@ export class ExtensionRuntime {
       };
     }
     this._check(id);
-    const calibrated = calibrateBoxes(raw.boxes, this.settings, raw.source.width, raw.source.height);
+    const calibrated = this._calibrateRaw(raw);
     this._recordCalibration(raw, calibrated);
-    const board = readBoard(color, calibrated, this.settings);
+    const board = this._readBoard(raw, color, calibrated, this.settings);
     if (!board) {
       throw fail('Chessboard detection failed after refined search; check board size and visibility');
     }
@@ -1337,7 +1487,7 @@ export class ExtensionRuntime {
       throw fail(error?.message ?? String(error), 'detection');
     }
     this._check(id);
-    const boxes = calibrateBoxes(raw.boxes, this.settings, raw.source.width, raw.source.height);
+    const boxes = this._calibrateRaw(raw);
     this._recordCalibration(raw, boxes);
     return { ...raw, boxes };
   }
@@ -1621,6 +1771,9 @@ export class ExtensionRuntime {
   }
 
   _assertGeometry(reference, current) {
+    // DOM observations recompute the board rect and content clicks from the live DOM, so a
+    // mobile browser bar shifting the viewport does not invalidate a move in flight.
+    if (this._captureMode === 'dom') return;
     if (
       !sameCaptureSource(reference.source, current.source) ||
       !sameGeometry(reference.geometry, current.geometry)
@@ -1636,12 +1789,7 @@ export class ExtensionRuntime {
   }
 
   _validateKnown(known, current) {
-    if (
-      !sameCaptureSource(known.source, current.source) ||
-      !sameGeometry(known.geometry, current.geometry)
-    ) {
-      throw fail('Board or capture geometry changed; rescan before playing', 'geometry');
-    }
+    this._assertGeometry(known, current);
     this._assertFresh(current.capturedAt);
   }
 
@@ -1813,7 +1961,7 @@ export class ExtensionRuntime {
       }
       this._check(id);
       if (current) {
-        if (!sameCaptureSource(reference.source, current.source)) {
+        if (!this._sameSource(reference.source, current.source)) {
           throw fail('Board or capture geometry changed; rescan before playing', 'geometry');
         }
         this._assertFresh(current.capturedAt);
@@ -1940,7 +2088,7 @@ export class ExtensionRuntime {
       this._check(id);
       if (raw) {
         this._assertFresh(raw.capturedAt);
-        if (!sameCaptureSource(reference.source, raw.source)) {
+        if (!this._sameSource(reference.source, raw.source)) {
           throw fail('Board or capture geometry changed; rescan before playing', 'geometry');
         }
         const board = raw.boxes.find((b) => b.class_id === 12);
@@ -1949,12 +2097,12 @@ export class ExtensionRuntime {
           continue;
         }
         const geometry = { x: board.x, y: board.y, squareSize: board.width / 8 };
-        if (!sameGeometry(reference.geometry, geometry)) {
+        if (this._captureMode !== 'dom' && !sameGeometry(reference.geometry, geometry)) {
           throw fail('Board or capture geometry changed; rescan before playing', 'geometry');
         }
         let current = null;
         try {
-          current = readBoard(color, raw.boxes, settings);
+          current = this._readBoard(raw, color, raw.boxes, settings);
         } catch (error) {
           throw fail(error?.message ?? String(error), 'detection');
         }
@@ -2256,7 +2404,7 @@ export class ExtensionRuntime {
     let detected = null;
     if (this.settings.manualColor === null) {
       try {
-        detected = bottomColor(raw.boxes);
+        detected = this._domOrientation(raw) ?? bottomColor(raw.boxes);
       } catch (error) {
         throw fail(error?.message ?? String(error), 'detection');
       }
@@ -2449,18 +2597,20 @@ export class ExtensionRuntime {
       throw error;
     }
     if (token.cancelled) return { kind: 'skip' };
-    const boxes = calibrateBoxes(raw.boxes, settings, raw.source.width, raw.source.height);
+    const boxes = this._calibrateRaw(raw, settings);
     const color = this.color;
-    let orientation;
+    const displayOrientation = this._domOrientation(raw);
+    let player;
     if (settings.autoColor) {
-      orientation = settings.manualColor ?? bottomColor(boxes);
-      if (!orientation) return { kind: 'skip' };
+      player = settings.manualColor ?? displayOrientation ?? bottomColor(boxes);
+      if (!player) return { kind: 'skip' };
     } else if (color !== null) {
-      orientation = color;
+      player = color;
     } else {
       return { kind: 'skip' };
     }
-    const board = readBoard(orientation, boxes, settings);
+    const orientation = displayOrientation ?? player;
+    const board = this._readBoard(raw, player, boxes, settings);
     if (!board) return { kind: 'skip' };
     this.lastReadFen = board.fen;
     this.lastDetectionError = null;
@@ -2471,8 +2621,8 @@ export class ExtensionRuntime {
       board: boxes.find((b) => b.class_id === 12) ?? null,
       capturedAt: raw.capturedAt,
     };
-    const turn = this._liveTracker.turnFor(board.fen, orientation, known);
-    if (turn !== orientation) {
+    const turn = this._liveTracker.turnFor(board.fen, player, known);
+    if (turn !== player) {
       this._liveTracker.analyzed = null;
       return {
         kind: 'hint',
@@ -2490,7 +2640,7 @@ export class ExtensionRuntime {
     let fen;
     try {
       fen = updateFenCastlingRights(
-        orientation,
+        player,
         settings.kingside,
         settings.queenside,
         board.fen,

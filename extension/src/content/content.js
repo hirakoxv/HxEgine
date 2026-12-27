@@ -93,19 +93,48 @@
     return found;
   }
 
+  function classTokens(el) {
+    const raw = el?.className?.baseVal ?? el?.className ?? '';
+    return String(raw).split(/\s+/).filter(Boolean);
+  }
+
+  function boardOrientation(el) {
+    const inspect = (node) => {
+      if (!node) return null;
+      for (const attr of ['flipped', 'data-flipped', 'orientation', 'data-orientation']) {
+        if (!node.getAttribute) continue;
+        const value = String(node.getAttribute(attr) ?? '').trim().toLowerCase();
+        if (value === 'true' || value === '1' || value === 'black' || value === 'b') return 'b';
+        if (value === 'false' || value === '0' || value === 'white' || value === 'w') return 'w';
+        if (attr === 'flipped' && node.hasAttribute?.(attr) && (value === '' || value === 'flipped')) return 'b';
+      }
+      const classes = classTokens(node).map((token) => token.toLowerCase());
+      if (
+        classes.includes('flipped') ||
+        classes.includes('orientation-black') ||
+        classes.includes('black-bottom')
+      ) {
+        return 'b';
+      }
+      if (classes.includes('orientation-white') || classes.includes('white-bottom')) return 'w';
+      return null;
+    };
+    let current = el;
+    for (let depth = 0; current && depth < 6; depth += 1) {
+      const found = inspect(current);
+      if (found) return found;
+      current = current.parentElement ?? null;
+    }
+    const wrap = el?.closest?.('.cg-wrap, .board, wc-chess-board, chess-board');
+    return wrap ? inspect(wrap) : null;
+  }
+
   function boardInfo() {
     const found = findBoard();
     if (!found) return null;
     const {el, rect} = found;
-    let flipped = null;
-    for (const attr of ['flipped', 'data-flipped', 'orientation']) {
-      const value = el.getAttribute?.(attr);
-      if (value === 'true' || value === 'black' || value === 'b') flipped = true;
-      if (value === 'false' || value === 'white' || value === 'w') flipped = false;
-    }
-    const wrap = el.closest('.cg-wrap, .board, wc-chess-board') ?? el;
-    const wrapFlipped = wrap?.classList?.contains('flipped') || wrap?.getAttribute?.('data-orientation') === 'black';
-    if (wrapFlipped) flipped = true;
+    const orientation = boardOrientation(el);
+    const flipped = orientation === 'b' ? true : orientation === 'w' ? false : null;
     return {
       rect: {left: rect.left, top: rect.top, width: rect.width, height: rect.height},
       boardTag: el.tagName.toLowerCase(),
@@ -114,6 +143,259 @@
       flipped,
       site: siteName(),
     };
+  }
+
+  const PIECE_ROLE_WORDS = {
+    pawn: 'p',
+    knight: 'n',
+    bishop: 'b',
+    rook: 'r',
+    queen: 'q',
+    king: 'k',
+  };
+  const SKIPPED_PIECE_CLASSES = new Set([
+    'ghost',
+    'fading',
+    'dragging',
+    'drag',
+    'anim',
+    'animation',
+    'promotion-piece',
+  ]);
+
+  function parsePieceDescriptor(text) {
+    const normalized = String(text ?? '').trim().toLowerCase().replace(/[_\s]+/g, '-');
+    if (!normalized) return {color: null, role: null};
+    let color = null;
+    let role = null;
+    const compact = normalized.match(/(?:^|[^a-z])([wb])([pnbrqk])(?=$|[^a-z])/);
+    if (compact) {
+      color = compact[1];
+      role = compact[2];
+    }
+    if (!role) {
+      for (const [word, letter] of Object.entries(PIECE_ROLE_WORDS)) {
+        if (new RegExp(`(^|[^a-z])${word}([^a-z]|$)`).test(normalized)) {
+          role = letter;
+          break;
+        }
+      }
+    }
+    if (!color) {
+      if (/(^|[^a-z])white([^a-z]|$)/.test(normalized) || /(^|[^a-z])w([^a-z]|$)/.test(normalized)) {
+        color = 'w';
+      } else if (/(^|[^a-z])black([^a-z]|$)/.test(normalized) || /(^|[^a-z])b([^a-z]|$)/.test(normalized)) {
+        color = 'b';
+      }
+    }
+    if (!role) {
+      const single = normalized.match(/(?:^|[^a-z])([pnbrqk])(?=$|[^a-z])/);
+      if (single) role = single[1];
+    }
+    return {color, role};
+  }
+
+  function pieceFromElement(el) {
+    let color = null;
+    let role = null;
+    const merge = (value) => {
+      const parsed = parsePieceDescriptor(value);
+      if (!color && parsed.color) color = parsed.color;
+      if (!role && parsed.role) role = parsed.role;
+    };
+    for (const token of classTokens(el)) merge(token);
+    for (const attr of [
+      'data-piece',
+      'data-piece-type',
+      'data-role',
+      'aria-label',
+      'title',
+      'alt',
+    ]) {
+      merge(el.getAttribute?.(attr));
+    }
+    let image = null;
+    try {
+      image = typeof el.querySelector === 'function' ? el.querySelector('img[alt], img[title], image') : null;
+    } catch {
+      image = null;
+    }
+    if (image) {
+      merge(image.getAttribute?.('alt'));
+      merge(image.getAttribute?.('title'));
+      merge(image.getAttribute?.('href'));
+      merge(image.getAttribute?.('xlink:href'));
+    }
+    if (!color || !role) return null;
+    return color === 'w' ? role.toUpperCase() : role;
+  }
+
+  function parseSquareName(value) {
+    const match = String(value ?? '').trim().toLowerCase().match(/^([a-h])([1-8])$/);
+    if (!match) return null;
+    return {file: match[1].charCodeAt(0) - 97, rank: Number(match[2]) - 1};
+  }
+
+  function explicitSquare(el) {
+    for (const attr of ['data-square', 'data-key', 'square']) {
+      const square = parseSquareName(el.getAttribute?.(attr));
+      if (square) return square;
+    }
+    for (const token of classTokens(el)) {
+      const match = String(token).toLowerCase().match(/^square-([1-8])([1-8])$/);
+      if (match) return {file: Number(match[1]) - 1, rank: Number(match[2]) - 1};
+    }
+    return null;
+  }
+
+  function screenSquareOf(el, boardRect) {
+    const squareWidth = boardRect.width / 8;
+    const squareHeight = boardRect.height / 8;
+    if (!(squareWidth > 0) || !(squareHeight > 0)) return null;
+    let rect = null;
+    try {
+      rect = el.getBoundingClientRect?.();
+    } catch {
+      rect = null;
+    }
+    if (rect && rect.width > 0 && rect.height > 0) {
+      const col = Math.floor((rect.left + rect.width / 2 - boardRect.left) / squareWidth);
+      const row = Math.floor((rect.top + rect.height / 2 - boardRect.top) / squareHeight);
+      if (col >= 0 && col < 8 && row >= 0 && row < 8) return {col, row};
+    }
+    const styleText = String(el.style?.transform || el.getAttribute?.('style') || '');
+    const transform = styleText.match(
+      /translate(?:3d)?\(\s*(-?[\d.]+)px(?:\s*,\s*|\s+)(-?[\d.]+)px/,
+    );
+    if (transform) {
+      const col = Math.round(Number(transform[1]) / squareWidth);
+      const row = Math.round(Number(transform[2]) / squareHeight);
+      if (col >= 0 && col < 8 && row >= 0 && row < 8) return {col, row};
+    }
+    return null;
+  }
+
+  function queryDeep(root, selector) {
+    const results = [];
+    const seen = new Set();
+    const visit = (scope) => {
+      if (!scope || typeof scope.querySelectorAll !== 'function') return;
+      let matches;
+      try {
+        matches = scope.querySelectorAll(selector);
+      } catch {
+        matches = [];
+      }
+      for (const node of matches) {
+        if (!seen.has(node)) {
+          seen.add(node);
+          results.push(node);
+        }
+      }
+      let children;
+      try {
+        children = scope.querySelectorAll('*');
+      } catch {
+        children = [];
+      }
+      for (const node of children) {
+        if (node.shadowRoot) visit(node.shadowRoot);
+      }
+    };
+    visit(root);
+    return results;
+  }
+
+  function inferOrientation(pieces) {
+    let whiteBottom = 0;
+    let blackBottom = 0;
+    let whiteRowSum = 0;
+    let whiteCount = 0;
+    let blackRowSum = 0;
+    let blackCount = 0;
+    for (const item of pieces) {
+      if (item.square && item.screen) {
+        if (item.screen.col === item.square.file && item.screen.row === 7 - item.square.rank) {
+          whiteBottom += 1;
+        }
+        if (item.screen.col === 7 - item.square.file && item.screen.row === item.square.rank) {
+          blackBottom += 1;
+        }
+      }
+      if (item.screen) {
+        if (item.piece === item.piece.toUpperCase()) {
+          whiteRowSum += item.screen.row;
+          whiteCount += 1;
+        } else {
+          blackRowSum += item.screen.row;
+          blackCount += 1;
+        }
+      }
+    }
+    if (whiteBottom !== blackBottom) return whiteBottom > blackBottom ? 'w' : 'b';
+    if (whiteCount > 0 && blackCount > 0 && whiteRowSum / whiteCount !== blackRowSum / blackCount) {
+      return whiteRowSum / whiteCount > blackRowSum / blackCount ? 'w' : 'b';
+    }
+    return null;
+  }
+
+  function extractBoardState(el, boardRect) {
+    const orientationHint = boardOrientation(el);
+    const selectors = [
+      'piece',
+      '.piece',
+      '[data-piece]',
+      '[data-piece-type]',
+      '[class*="piece" i]',
+      'img[alt]',
+    ].join(', ');
+    const descriptors = [];
+    for (const node of queryDeep(el, selectors)) {
+      if (node === el) continue;
+      if (node.closest?.(`[${OVERLAY_ATTR}]`)) continue;
+      if (node.closest?.('[class*="promotion" i], [id*="promotion" i], [data-promotion]')) continue;
+      const classes = classTokens(node).map((token) => token.toLowerCase());
+      if (classes.some((token) => SKIPPED_PIECE_CLASSES.has(token))) continue;
+      if (!isVisible(node)) continue;
+      const piece = pieceFromElement(node);
+      if (!piece) continue;
+      const square = explicitSquare(node);
+      const screen = screenSquareOf(node, boardRect);
+      if (!square && !screen) continue;
+      descriptors.push({piece, square, screen});
+    }
+    const orientation = orientationHint ?? inferOrientation(descriptors) ?? 'w';
+    const byScreen = new Map();
+    for (const item of descriptors) {
+      let col;
+      let row;
+      if (item.square) {
+        col = orientation === 'w' ? item.square.file : 7 - item.square.file;
+        row = orientation === 'w' ? 7 - item.square.rank : item.square.rank;
+      } else if (item.screen) {
+        col = item.screen.col;
+        row = item.screen.row;
+      } else {
+        continue;
+      }
+      byScreen.set(row * 8 + col, item.piece);
+    }
+    const pieces = [...byScreen.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([key, piece]) => ({piece, col: key % 8, row: Math.floor(key / 8)}));
+    return {pieces, orientation};
+  }
+
+  function observeBoard() {
+    const found = findBoard();
+    const viewport = {
+      width: Math.max(0, Math.round(Number(globalThis.innerWidth) || 0)),
+      height: Math.max(0, Math.round(Number(globalThis.innerHeight) || 0)),
+    };
+    if (!found) return {board: null, pieces: [], orientation: null, viewport};
+    const board = boardInfo();
+    const {pieces, orientation} = extractBoardState(found.el, found.rect);
+    return {board, pieces, orientation, viewport};
   }
 
   function ensureOverlay() {
@@ -556,6 +838,10 @@
       sendResponse({ok: true, board: boardInfo(), site: siteName(), href: location.href});
       return false;
     }
+    if (type === 'observeBoard') {
+      sendResponse({ok: true, site: siteName(), href: location.href, ...observeBoard()});
+      return false;
+    }
     if (type === 'drawArrows') {
       const look = message.look ?? {};
       state.look = look;
@@ -611,5 +897,8 @@
     bezierPoints,
     classifyPromotionPiece,
     PIECE_NAMES,
+    parsePieceDescriptor,
+    boardOrientation,
+    observeBoard,
   };
 })();

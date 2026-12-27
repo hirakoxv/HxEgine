@@ -523,3 +523,181 @@ test('getSnapshot exposes settings, status and nested schema fields', (t) => {
   assert.equal(snapshot.live, null);
   assert.equal(snapshot.analysis, null);
 });
+
+test('initializeCapture falls back to DOM board observation when getDisplayMedia is unavailable', async (t) => {
+  resetStorage();
+  const runtime = new ExtensionRuntime();
+  const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const originalQuery = globalThis.chrome.tabs.query;
+  const originalSend = globalThis.chrome.tabs.sendMessage;
+  const calls = [];
+  const boardRect = { left: 100, top: 50, width: 800, height: 800 };
+  const pieces = [
+    { piece: 'k', col: 4, row: 0 },
+    { piece: 'p', col: 6, row: 1 },
+    { piece: 'p', col: 7, row: 1 },
+    { piece: 'P', col: 0, row: 6 },
+    { piece: 'P', col: 1, row: 6 },
+    { piece: 'K', col: 4, row: 7 },
+  ];
+  t.after(() => {
+    runtime.close();
+    if (originalNavigator) Object.defineProperty(globalThis, 'navigator', originalNavigator);
+    globalThis.chrome.tabs.query = originalQuery;
+    globalThis.chrome.tabs.sendMessage = originalSend;
+  });
+  Object.defineProperty(globalThis, 'navigator', {
+    value: {
+      mediaDevices: undefined,
+      userAgent: 'Mobile Chromium',
+      platform: 'Android',
+      hardwareConcurrency: 4,
+    },
+    configurable: true,
+  });
+  globalThis.chrome.tabs.query = async () => [
+    { id: 7, active: true, url: 'https://www.chess.com/game/live/1' },
+  ];
+  globalThis.chrome.tabs.sendMessage = async (tabId, message) => {
+    calls.push({ tabId, message: JSON.parse(JSON.stringify(message)) });
+    if (message.type === 'observeBoard') {
+      return {
+        ok: true,
+        site: 'chess.com',
+        href: 'https://www.chess.com/game/live/1',
+        board: {
+          rect: boardRect,
+          boardTag: 'wc-chess-board',
+          boardClass: 'board',
+          boardId: 'board-single',
+          flipped: false,
+          site: 'chess.com',
+        },
+        pieces,
+        orientation: 'w',
+        viewport: { width: 1200, height: 900 },
+      };
+    }
+    return { ok: true };
+  };
+
+  runtime.settings.manualBoard = [0.1, 0.2, 0.5, 0.5];
+  await runtime.initializeCapture();
+  assert.equal(runtime.captureReady, true);
+  assert.equal(runtime.captureMode, 'dom');
+  assert.equal(runtime.status, 'Ready to play');
+  assert.equal(runtime.error, null);
+  assert.equal(runtime._mlWorker, null, 'DOM mode does not load the screen detector');
+  assert.ok(calls.some((call) => call.tabId === 7 && call.message.type === 'observeBoard'));
+  assert.equal(runtime.lastCalibration.width, 1200);
+  assert.equal(runtime.lastCalibration.height, 900);
+  assert.deepEqual(runtime.lastCalibration.board, {
+    x: 100,
+    y: 50,
+    width: 800,
+    height: 800,
+    confidence: 1,
+    class_id: 12,
+  });
+
+  const snapshot = runtime.getSnapshot();
+  assert.equal(snapshot.capture_ready, true);
+  assert.equal(snapshot.automation_ready, true);
+  assert.equal(snapshot.capture_mode, 'dom');
+
+  const observed = await runtime._observeOnce('w', runtime.generation, true);
+  assert.equal(observed.fen, '4k3/6pp/8/8/8/8/PP6/4K3 w - - 0 1');
+  assert.deepEqual(observed.geometry, { x: 100, y: 50, squareSize: 100 });
+  assert.deepEqual(observed.source, { x: 0, y: 0, width: 1200, height: 900 });
+  assert.equal(runtime.lastReadFen, observed.fen);
+
+  const color = await runtime._findColor(runtime.generation, null);
+  assert.equal(color, 'w');
+  assert.equal(runtime.color, 'w');
+  assert.equal(runtime.status, 'Playing as White (found from the board)');
+
+  const report = runtime.diagnostics();
+  assert.equal(report.capture.ready, true);
+  assert.equal(report.capture.mode, 'dom');
+  assert.deepEqual(report.calibration.board, { x: 100, y: 50, width: 800, height: 800 });
+  assert.equal(report.calibration.fen, observed.fen);
+  await assert.rejects(runtime.previewFrame(), {
+    message: 'Board is read from the page DOM; no screen capture frame is available',
+  });
+});
+
+test('DOM board observation reports a clear error when no supported tab is open', async (t) => {
+  resetStorage();
+  const runtime = new ExtensionRuntime();
+  const originalQuery = globalThis.chrome.tabs.query;
+  t.after(() => {
+    runtime.close();
+    globalThis.chrome.tabs.query = originalQuery;
+  });
+  globalThis.chrome.tabs.query = async () => [];
+  runtime._captureMode = 'dom';
+  runtime.captureReady = true;
+  await assert.rejects(runtime._observeOnce('w', runtime.generation, true), {
+    message: /No supported chess tab is open/,
+    kind: 'detection',
+  });
+});
+
+test('DOM orientation normalizes flipped boards to FEN and resolves sparse color', async (t) => {
+  resetStorage();
+  const runtime = new ExtensionRuntime();
+  const originalQuery = globalThis.chrome.tabs.query;
+  const originalSend = globalThis.chrome.tabs.sendMessage;
+  t.after(() => {
+    runtime.close();
+    globalThis.chrome.tabs.query = originalQuery;
+    globalThis.chrome.tabs.sendMessage = originalSend;
+  });
+  globalThis.chrome.tabs.query = async () => [
+    { id: 9, active: true, url: 'https://lichess.org/abcdefgh' },
+  ];
+  globalThis.chrome.tabs.sendMessage = async (_tabId, message) => {
+    if (message.type === 'observeBoard') {
+      return {
+        ok: true,
+        site: 'lichess.org',
+        board: {
+          rect: { left: 20, top: 30, width: 800, height: 800 },
+          boardTag: 'cg-board',
+          boardClass: 'cg-board',
+          boardId: 'cg-board',
+          flipped: true,
+          site: 'lichess.org',
+        },
+        pieces: [
+          { piece: 'K', col: 3, row: 0 },
+          { piece: 'P', col: 3, row: 1 },
+          { piece: 'p', col: 3, row: 6 },
+          { piece: 'k', col: 3, row: 7 },
+        ],
+        orientation: 'b',
+        viewport: { width: 1024, height: 768 },
+      };
+    }
+    return { ok: true };
+  };
+  runtime._captureMode = 'dom';
+
+  const black = await runtime._observeOnce('b', runtime.generation, true);
+  assert.equal(black.fen, '4k3/4p3/8/8/8/8/4P3/4K3 b - - 0 1');
+
+  // A white-side FEN request keeps the placement correct and only sets the requested side.
+  const white = await runtime._observeOnce('w', runtime.generation, true);
+  assert.equal(white.fen, '4k3/4p3/8/8/8/8/4P3/4K3 w - - 0 1');
+
+  // Orientation is enough to detect the bottom side even with too few pieces for bottomColor.
+  const color = await runtime._findColor(runtime.generation, null);
+  assert.equal(color, 'b');
+  assert.equal(runtime.color, 'b');
+
+  // DOM geometry checks tolerate mobile viewport shifts because content reads the live DOM rect.
+  runtime._assertGeometry(
+    { source: { x: 0, y: 0, width: 1024, height: 768 }, geometry: { x: 20, y: 30, squareSize: 100 } },
+    { source: { x: 0, y: 0, width: 1024, height: 700 }, geometry: { x: 20, y: 0, squareSize: 100 } },
+  );
+});

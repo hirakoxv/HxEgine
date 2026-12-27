@@ -315,6 +315,131 @@ test('content responds to ping, queryBoard and clearArrows messages', async () =
   assert.deepEqual(cleared.response, { ok: true });
 });
 
+test('observeBoard extracts screen pieces from chess.com classes and board orientation', async () => {
+  const rect = { left: 100, top: 50, width: 800, height: 800 };
+  const { listener, makeNode, sandbox } = createSandbox({ boards: [] });
+  const board = makeBoard(makeNode, rect, {
+    id: 'board-single',
+    className: 'board',
+    attrs: { flipped: 'false' },
+  });
+  board.querySelectorAll = () => pieces;
+  const pieces = [];
+  const makePiece = (className, col, row) => {
+    const node = makeNode('div');
+    node.className = className;
+    node.isConnected = true;
+    node.getBoundingClientRect = () => ({
+      left: rect.left + col * 100,
+      top: rect.top + row * 100,
+      width: 100,
+      height: 100,
+      right: rect.left + (col + 1) * 100,
+      bottom: rect.top + (row + 1) * 100,
+    });
+    pieces.push(node);
+    return node;
+  };
+  // chess.com square-<file><rank> is 1-based from White's side.
+  makePiece('piece wk square-51', 4, 7);
+  makePiece('piece bk square-58', 4, 0);
+  makePiece('piece wp square-12', 0, 6);
+  makePiece('piece wp square-22', 1, 6);
+  makePiece('piece wp square-32', 2, 6);
+  makePiece('piece bp square-87', 7, 1);
+  makePiece('piece bp square-77', 6, 1);
+  makePiece('piece bp square-67', 5, 1);
+  // Ignore animation ghosts and promotion UI.
+  makePiece('piece wp square-44 ghost', 3, 4);
+  const hidden = makePiece('piece wp square-45', 3, 3);
+  hidden.isConnected = false;
+  board.querySelectorAll = () => pieces;
+  sandbox.document.querySelectorAll = () => [board];
+
+  const response = await sendMessage(listener, { channel: 'hxegine', type: 'observeBoard' });
+  assert.equal(response.ret, false);
+  assert.equal(response.response.ok, true);
+  assert.equal(response.response.site, 'chess.com');
+  assert.equal(response.response.board.flipped, false);
+  assert.equal(response.response.orientation, 'w');
+  assert.deepEqual(response.response.viewport, { width: 1440, height: 900 });
+  assert.deepEqual(response.response.pieces, [
+    { piece: 'k', col: 4, row: 0 },
+    { piece: 'p', col: 5, row: 1 },
+    { piece: 'p', col: 6, row: 1 },
+    { piece: 'p', col: 7, row: 1 },
+    { piece: 'P', col: 0, row: 6 },
+    { piece: 'P', col: 1, row: 6 },
+    { piece: 'P', col: 2, row: 6 },
+    { piece: 'K', col: 4, row: 7 },
+  ]);
+
+  board.attrs = { flipped: 'true' };
+  board.querySelectorAll = () => pieces;
+  const flipped = await sendMessage(listener, { channel: 'hxegine', type: 'observeBoard' });
+  assert.equal(flipped.response.board.flipped, true);
+  assert.equal(flipped.response.orientation, 'b');
+  assert.deepEqual(flipped.response.pieces, [
+    { piece: 'K', col: 3, row: 0 },
+    { piece: 'P', col: 5, row: 1 },
+    { piece: 'P', col: 6, row: 1 },
+    { piece: 'P', col: 7, row: 1 },
+    { piece: 'p', col: 0, row: 6 },
+    { piece: 'p', col: 1, row: 6 },
+    { piece: 'p', col: 2, row: 6 },
+    { piece: 'k', col: 3, row: 7 },
+  ]);
+});
+
+test('observeBoard reads lichess cg-board pieces from transforms and wrap orientation', async () => {
+  const rect = { left: 20, top: 30, width: 800, height: 800 };
+  const { listener, makeNode, sandbox } = createSandbox({
+    hostname: 'lichess.org',
+    href: 'https://lichess.org/abcdefgh',
+    boards: [],
+  });
+  const wrap = makeNode('div');
+  wrap.className = 'cg-wrap orientation-black';
+  wrap.classList = { contains: (name) => name === 'orientation-black' };
+  const board = makeBoard(makeNode, rect, { id: 'cg-board', className: 'cg-board' });
+  board.tagName = 'CG-BOARD';
+  board.parentElement = wrap;
+  const pieces = [];
+  const addPiece = (className, col, row) => {
+    const node = makeNode('piece');
+    node.className = className;
+    node.isConnected = true;
+    node.style = { transform: `translate(${col * 100}px, ${row * 100}px)` };
+    node.getBoundingClientRect = () => ({
+      left: rect.left + col * 100,
+      top: rect.top + row * 100,
+      width: 100,
+      height: 100,
+      right: rect.left + (col + 1) * 100,
+      bottom: rect.top + (row + 1) * 100,
+    });
+    pieces.push(node);
+  };
+  // Black orientation: screen (0,0) is h1, screen (7,7) is a8.
+  addPiece('white king', 7, 7); // a1? screen row 7 col 7 => a1 in black orientation
+  addPiece('black king', 7, 0); // a8
+  addPiece('white pawn', 6, 6); // b1? actually b2? keep geometry mapping test
+  addPiece('black pawn', 0, 1);
+  board.querySelectorAll = () => pieces;
+  sandbox.document.querySelectorAll = () => [board];
+
+  const response = await sendMessage(listener, { channel: 'hxegine', type: 'observeBoard' });
+  assert.equal(response.response.site, 'lichess.org');
+  assert.equal(response.response.board.flipped, true);
+  assert.equal(response.response.orientation, 'b');
+  assert.deepEqual(response.response.pieces, [
+    { piece: 'k', col: 7, row: 0 },
+    { piece: 'p', col: 0, row: 1 },
+    { piece: 'P', col: 6, row: 6 },
+    { piece: 'K', col: 7, row: 7 },
+  ]);
+});
+
 test('content draws and clears arrows through shared arrow rendering', async () => {
   const rect = { left: 40, top: 60, width: 800, height: 800 };
   const arrowCalls = [];

@@ -188,11 +188,15 @@ function setupHtml(snapshot) {
   if (!showSetup(snapshot)) return '';
   const download = snapshot.download;
   const engineReady = snapshot.engine_ready === true;
+  const screenCaptureAvailable =
+    typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices?.getDisplayMedia);
   const title =
     snapshot.error != null
       ? 'Setup needs attention'
       : engineReady
-        ? 'Preparing screen capture'
+        ? snapshot.capture_mode === 'dom' || !screenCaptureAvailable
+          ? 'Preparing board access'
+          : 'Preparing screen capture'
         : 'Preparing Stockfish';
   const body = snapshot.error ?? download?.stage ?? snapshot.status ?? '';
   let extra = '';
@@ -1376,8 +1380,10 @@ function captureHealth(info) {
     return reason == null ? 'Not active' : `Stopped · ${reason}`;
   }
   const age = calibration.captured_age_ms;
-  const parts = ['Capture ready'];
-  if (typeof age === 'number') parts.push(`frame ${Math.round(age)} ms ago`);
+  const parts = [info?.capture?.mode === 'dom' ? 'DOM board ready' : 'Capture ready'];
+  if (typeof age === 'number') {
+    parts.push(`${info?.capture?.mode === 'dom' ? 'read' : 'frame'} ${Math.round(age)} ms ago`);
+  }
   return parts.join(' · ');
 }
 
@@ -1423,7 +1429,11 @@ function calibrationPreviewHtml(info, preview) {
   const height = num(calibration.height, num(preview?.height, 0));
   const dataUrl = preview?.dataUrl;
   if (!dataUrl || width <= 0 || height <= 0) {
-    return `<p class="diag-hint">No captured frame yet. Run Play or Auto, then reopen Diagnostics to inspect the board, detections and floating overlay.</p>`;
+    const hint =
+      info?.capture?.mode === 'dom'
+        ? 'Board is read from the page DOM. No screen-capture frame is available in this mode.'
+        : 'No captured frame yet. Run Play or Auto, then reopen Diagnostics to inspect the board, detections and floating overlay.';
+    return `<p class="diag-hint">${esc(hint)}</p>`;
   }
   const scale = Math.min(320 / width, 230 / height);
   const displayWidth = Math.max(1, Math.round(width * scale));
@@ -1629,7 +1639,7 @@ function diagnosticsActionsHtml() {
 }
 
 async function loadPreview(diag) {
-  if (!runtime.captureReady) return;
+  if (!runtime.captureReady || runtime.captureMode === 'dom') return;
   try {
     const preview = await runtime.previewFrame();
     if (ui.diag === diag) diag.preview = preview;

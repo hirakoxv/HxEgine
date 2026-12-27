@@ -98,15 +98,18 @@ any time.
 
 ### Browser extension
 
-The WebExtension targets Chromium 116+, Firefox 128+ and Safari via Xcode conversion. It
-only automates the four supported chess sites listed above (chess.com, lichess.org,
-chess24.com, chess.org); arbitrary non-browser boards are not supported for Play, Auto or
-arrows. Open the dashboard from the toolbar, grant screen capture from the setup card, keep
-the dashboard tab open, and open a supported game in another tab. Maia downloads its model
-once at runtime into browser Cache Storage with size and SHA-256 verification. Stockfish,
-ONNX Runtime Web and the board detector are bundled; no remote code is loaded. See
-[docs/EXTENSION.md](docs/EXTENSION.md) for build, install, Safari signing requirements,
-permissions and troubleshooting.
+The WebExtension targets Chromium 116+, Firefox 128+, Safari via Xcode conversion and
+mobile Chromium builds that load extensions. It only automates the four supported chess sites
+listed above (chess.com, lichess.org, chess24.com, chess.org); arbitrary non-browser boards
+are not supported for Play, Auto or arrows. Open a supported game in a regular tab, open the
+dashboard from the toolbar and press the setup button, keeping the dashboard tab open. On
+desktop browsers the setup button requests screen capture; when `getDisplayMedia` is
+unavailable, such as in many mobile Chromium browsers, the content script reads the board
+directly from the active chess tab's DOM instead and no screen-share prompt is needed. Maia
+downloads its model once at runtime into browser Cache Storage with size and SHA-256
+verification. Stockfish, ONNX Runtime Web and the board detector are bundled; no remote code
+is loaded. See [docs/EXTENSION.md](docs/EXTENSION.md) for build, install, Safari signing
+requirements, permissions and troubleshooting.
 
 ## Troubleshooting and logs
 
