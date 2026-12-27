@@ -184,8 +184,16 @@ void main() {
       await tester.tap(find.text('Share recording'));
       await tester.pump();
       expect(calls, contains('shareRecording'));
+      // The Android timer refreshes the native snapshot during the pumping above.
+      first.state!.addAll({
+        'engine_ready': true,
+        'capture_ready': true,
+        'automation_ready': true,
+      });
+      first.notifyListeners();
+      await tester.pump();
       await tester.ensureVisible(find.text('Show floating controls'));
-      await tester.pumpAndSettle();
+      await tester.pump();
       await tester.tap(find.text('Show floating controls'));
       await tester.pump();
       expect(calls, contains('showControls'));
