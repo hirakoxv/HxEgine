@@ -121,6 +121,17 @@ void main() {
         calls,
         containsAllInOrder(['connect', 'enableTouch', 'startCapture']),
       );
+      platform = {
+        'touch': true,
+        'capture': true,
+        'error': null,
+        'recording': false,
+        'recording_elapsed_ms': 0,
+        'recording_saving': false,
+        'recording_saved': null,
+        'recording_error': null,
+        'recording_shareable': false,
+      };
       first.configure({'color': 'w'});
       first.state!.addAll({
         'engine_ready': true,
@@ -128,8 +139,53 @@ void main() {
         'automation_ready': true,
       });
       first.notifyListeners();
+      await first.refreshPlatform();
       await tester.pump();
       expect(find.text('Play Next Move'), findsNothing);
+      await tester.ensureVisible(find.byKey(const Key('android-record')));
+      await tester.pumpAndSettle();
+      expect(find.text('Record screen'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('android-record')));
+      await tester.pump();
+      expect(calls, contains('startRecording'));
+      platform = {
+        'touch': true,
+        'capture': true,
+        'error': null,
+        'recording': true,
+        'recording_elapsed_ms': 65000,
+        'recording_saving': false,
+        'recording_saved': null,
+        'recording_error': null,
+        'recording_shareable': false,
+      };
+      await first.refreshPlatform();
+      await tester.pump();
+      expect(find.text('Stop recording · 1:05'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('android-record')));
+      await tester.pump();
+      expect(calls, contains('stopRecording'));
+      platform = {
+        'touch': true,
+        'capture': true,
+        'error': null,
+        'recording': false,
+        'recording_elapsed_ms': 0,
+        'recording_saving': false,
+        'recording_saved': 'Saved to Movies/HxEgine/HxEgine-recording.mp4',
+        'recording_error': null,
+        'recording_shareable': true,
+      };
+      await first.refreshPlatform();
+      await tester.pump();
+      await tester.ensureVisible(find.text('Share recording'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Saved to Movies/HxEgine'), findsOneWidget);
+      await tester.tap(find.text('Share recording'));
+      await tester.pump();
+      expect(calls, contains('shareRecording'));
+      await tester.ensureVisible(find.text('Show floating controls'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Show floating controls'));
       await tester.pump();
       expect(calls, contains('showControls'));

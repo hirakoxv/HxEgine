@@ -20,6 +20,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
+import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
@@ -117,7 +118,10 @@ class PhoneOverlay(private val service: AccessibilityService) {
     private var play: Button? = null
     private var auto: Button? = null
     private var stop: Button? = null
+    private var record: Button? = null
     private var arrowsButton: Button? = null
+    private var announcedSaved: String? = null
+    private var announcedError: String? = null
     private var arrowHeader: LinearLayout? = null
     private var arrowSummary: TextView? = null
     private var arrowIndicator: TextView? = null
@@ -392,7 +396,7 @@ class PhoneOverlay(private val service: AccessibilityService) {
         catch(error: Exception) {PilotRuntime.platformError="Cannot open dashboard: ${error.message}"}
     }
     private fun render() {
-        root.removeAllViews();bubble=null;identity=null;side=null;title=null;play=null;auto=null;stop=null;arrowsButton=null
+        root.removeAllViews();bubble=null;identity=null;side=null;title=null;play=null;auto=null;stop=null;record=null;arrowsButton=null
         arrowHeader=null;arrowSummary=null;arrowIndicator=null;arrowBody=null;arrowCountButtons=emptyList()
         arrowStyleButtons=emptyList();arrowColorSwatches=emptyList();arrowThicknessBar=null;arrowThicknessValue=null
         arrowOpacityBar=null;arrowOpacityValue=null;arrowColorValue=null;humanHeader=null;humanSummary=null
@@ -488,11 +492,62 @@ class PhoneOverlay(private val service: AccessibilityService) {
         }
         second.addView(arrowsButton,LinearLayout.LayoutParams(0,dp(48),1f))
         second.addView(exit,LinearLayout.LayoutParams(dp(48),dp(48)).apply {marginStart=dp(4)})
+        record=button("Record screen","Start or stop screen recording") { toggleRecording() }.apply {
+            textSize=12f;setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,12f)
+        }
         controls.addView(row,LinearLayout.LayoutParams(-1,dp(48)))
         controls.addView(second,LinearLayout.LayoutParams(-1,dp(48)).apply {topMargin=dp(4)})
+        controls.addView(record,LinearLayout.LayoutParams(-1,dp(48)).apply {topMargin=dp(4)})
         controls.addView(createSettings(),LinearLayout.LayoutParams(-1,-2).apply {topMargin=dp(4)})
         updateSectionVisibility()
         return controls
+    }
+    private fun toggleRecording() {
+        if (PilotRuntime.recordingSaving) return
+        if (PilotRuntime.recording) {
+            ProjectionService.stopRecording()
+            return
+        }
+        if (!ProjectionService.beginRecording()) {
+            Toast.makeText(service,"Start screen sharing before recording",Toast.LENGTH_SHORT).show()
+        }
+    }
+    private fun updateRecording() {
+        val recording=PilotRuntime.recording
+        val saving=PilotRuntime.recordingSaving
+        val elapsed=if(recording) {
+            (android.os.SystemClock.elapsedRealtime()-PilotRuntime.recordingStartedAt).coerceAtLeast(0L)
+        } else 0L
+        val elapsedLabel=formatRecordingElapsed(elapsed)
+        record?.apply {
+            isEnabled=!saving
+            isActivated=recording
+            text=when {
+                saving->"Saving recording…"
+                recording->"Stop recording · $elapsedLabel"
+                else->"Record screen"
+            }
+            backgroundTintList=buttonTint(Color.rgb(52,34,35),Color.rgb(201,74,64))
+            contentDescription=when {
+                saving->"Saving recording"
+                recording->"Stop screen recording, $elapsedLabel elapsed"
+                else->"Start screen recording"
+            }
+        }
+        val saved=PilotRuntime.recordingSaved
+        if(saved==null) {
+            announcedSaved=null
+        } else if(saved!=announcedSaved) {
+            announcedSaved=saved
+            Toast.makeText(service,saved,Toast.LENGTH_SHORT).show()
+        }
+        val error=PilotRuntime.recordingError
+        if(error==null) {
+            announcedError=null
+        } else if(error!=announcedError) {
+            announcedError=error
+            Toast.makeText(service,error,Toast.LENGTH_LONG).show()
+        }
     }
     private fun compactButton(label: String, description: String, action: () -> Unit): Button =
         button(label, description, action).apply {
@@ -829,6 +884,7 @@ class PhoneOverlay(private val service: AccessibilityService) {
         title?.text=statusText(busy)
         title?.setTextColor(if(!state.isNull("error"))Color.rgb(255,180,171) else Color.rgb(205,182,178))
         updateControls(busy)
+        updateRecording()
         updateOverlaySettings()
     }
     private fun hasColor() = state.optString("color") in listOf("w","b") || state.optBoolean("auto_color")

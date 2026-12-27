@@ -167,9 +167,18 @@ All require Android 7 / API 24 or newer. Flutter release builds do not support 3
 2. Open HxEgine and choose your color. Enable **HxEgine touch control** in Android Accessibility when prompted; this lets the app tap and drag pieces.
 3. Choose **Share entire display** and approve Android's screen-sharing consent. Sharing only one app can prevent the detector/input coordinates from matching the display.
 4. Allow notifications when requested so running controls, Stop and Exit remain accessible. No separate general draw-over-other-apps permission is needed for the accessibility overlay.
-5. Switch to the board. Tap the movable logo bubble to expand Play / Auto / Stop and Arrows on / off / Exit. The small button at the top right shows your color (W, B or Auto); tap it between moves to switch Auto → White → Black without opening the app. Drag the bubble or panel header away from the board. While busy, tapping the collapsed Stop icon pauses moves. **Arrows on** shows live Stockfish or Maia move arrows and percentages over the board on your turn while you play and while Auto or Play analyzes your move; arrows hide on the opponent's turn and after a move. Turn them off with **Arrows off** or the **Live move arrows** checkbox in the app.
+5. Switch to the board. Tap the movable logo bubble to expand Play / Auto / Stop, Arrows on / off / Exit, and **Record screen**. The small button at the top right shows your color (W, B or Auto); tap it between moves to switch Auto → White → Black without opening the app. Drag the bubble or panel header away from the board. While busy, tapping the collapsed Stop icon pauses moves. **Arrows on** shows live Stockfish or Maia move arrows and percentages over the board on your turn while you play and while Auto or Play analyzes your move; arrows hide on the opponent's turn and after a move. Turn them off with **Arrows off** or the **Live move arrows** checkbox in the app.
 
 Opening the dashboard or dragging the controls pauses automation. **Stop** pauses moves; **Exit** also ends sharing and closes the engine. After capture loss, screen lock or display changes, reconnect screen sharing rather than expecting old permission tokens to be reused.
+
+#### Record a promotion or demo clip on Android
+
+HxEgine can record its own shared display, so you do not need a second screen-recording app. Start **Record screen** in the floating panel (or the Android setup card in the dashboard) and tap it again to finish. The clip includes the shared display, live move arrows and the visible HxEgine floating controls. Recording uses the existing screen-sharing capture stream and needs no additional permission.
+
+- On Android 10+ the finished clip is saved in **Movies/HxEgine** as `HxEgine-recording-YYYYMMDD-HHMMSS.mp4`; open **Share recording** in the dashboard setup card to send the latest clip to another app. On Android 7–9 the clip is saved in HxEgine's app-specific **Movies/HxEgine** folder and can be shared the same way.
+- The recording is capped at a 720p-class short side and a 1600 px long side, with H.264 video. It does not record audio.
+- Android permits only one active `MediaProjection` capture session at a time. Because HxEgine holds that session to read the board, another phone screen recorder (including Android's built-in recorder or a second app) cannot record at the same time; starting one stops HxEgine's capture, and HxEgine then finalizes any clip in progress. Use HxEgine's built-in recording instead. From a PC, `scrcpy --record=promo.mp4` or `adb shell screenrecord` can still capture the phone externally if you prefer.
+- **Stop screen sharing**, **Exit**, screen lock, display changes and capture loss also finish and save the clip automatically (possibly partial). A recording with no captured frames is discarded as too short.
 
 #### Apps that block screen capture
 

@@ -18,12 +18,18 @@ import android.util.DisplayMetrics
 import android.view.Display
 import android.view.WindowManager
 import org.json.JSONObject
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 class ProjectionService : Service() {
     companion object {
         @Volatile private var current: ProjectionService? = null
         fun geometryIsCurrent() = current?.geometryMatches() == true
+        fun beginRecording(): Boolean = current?.requestRecordingStart() == true
+        fun stopRecording() { current?.requestRecordingStop() }
         const val START = "start_capture"
         const val END = "end_capture"
         const val STOP = "stop_moves"
@@ -47,10 +53,21 @@ class ProjectionService : Service() {
         override fun onReceive(context: Context, intent: Intent) { end("Display locked or switched off; restart capture") }
     }
     private var lastFrame = 0L
+    private val recordingRequests = AtomicInteger(0)
+    private var recorder: ScreenRecorder? = null
+    private var recordingNudge: Runnable? = null
     private val refresh = object : Runnable {
         override fun run() {
             if (closing.get()) return
+            if (epoch != 0L && epoch != PilotRuntime.captureEpoch) {
+                // Capture was invalidated elsewhere (touch loss, overlay failure, Stop): finish and close.
+                if (closing.compareAndSet(false, true)) main.post { stopSelf() }
+                return
+            }
             try {
+                recorder?.let { active ->
+                    active.failure?.let { abortRecorder(active, it) }
+                }
                 if (PlatformBridge.takeFrameRequest(epoch)) {
                     // Static displays may not produce new buffers until the sink is reattached.
                     display?.surface = null
@@ -171,8 +188,100 @@ class ProjectionService : Service() {
             if (closing.get() || epoch != PilotRuntime.captureEpoch) return@use
             try {
                 forwardFrame(image)
-            } catch (error: Exception) { end("Screen capture failed: ${error.message}") }
+            } catch (error: Exception) {
+                end("Screen capture failed: ${error.message}")
+                return@use
+            }
+            val active = recorder ?: return@use
+            try {
+                active.capture(image)
+                active.failure?.let { abortRecorder(active, it) }
+            } catch (error: Exception) {
+                abortRecorder(active, error.message ?: error.javaClass.simpleName)
+            }
         }
+    }
+
+    private fun requestRecordingStart(): Boolean {
+        if (closing.get() || projection == null) return false
+        val request = recordingRequests.incrementAndGet()
+        frames.post {
+            if (closing.get() || projection == null ||
+                recordingRequests.get() != request || recorder != null ||
+                PilotRuntime.recordingSaving) return@post
+            val next = ScreenRecorder(this, dimensions.first, dimensions.second, frames)
+            try {
+                next.start()
+            } catch (error: Exception) {
+                val message = error.message ?: error.javaClass.simpleName
+                PilotRuntime.recordingFailed("Recording could not start: $message")
+                return@post
+            }
+            recorder = next
+            PilotRuntime.recordingStarted()
+            val nudge = Runnable {
+                recordingNudge = null
+                if (recorder === next && !next.hasFrames && !closing.get()) {
+                    runCatching {
+                        display?.surface = null
+                        display?.surface = reader?.surface
+                    }
+                }
+            }
+            recordingNudge = nudge
+            frames.postDelayed(nudge, 350)
+        }
+        return true
+    }
+
+    private fun requestRecordingStop() {
+        val request = recordingRequests.incrementAndGet()
+        frames.post {
+            if (recordingRequests.get() != request) return@post
+            finishRecorder()
+        }
+    }
+
+    private fun finishRecorder() {
+        recordingNudge?.let { frames.removeCallbacks(it) }
+        recordingNudge = null
+        val active = recorder ?: return
+        recorder = null
+        val file = active.finish()
+        val failure = active.error
+        if (file == null) {
+            PilotRuntime.recordingFailed(failure ?: "Recording was too short to save")
+            return
+        }
+        PilotRuntime.recordingSavingStarted()
+        saveRecording(file, active.outputName)
+    }
+
+    private fun abortRecorder(active: ScreenRecorder, message: String) {
+        if (recorder !== active) return
+        recordingNudge?.let { frames.removeCallbacks(it) }
+        recordingNudge = null
+        recorder = null
+        active.abort()
+        PilotRuntime.recordingFailed("Recording stopped: $message")
+    }
+
+    private fun saveRecording(file: File, displayName: String) {
+        val appContext = applicationContext
+        Thread({
+            val result = runCatching { RecordingStore.publish(appContext, file, displayName) }
+            file.delete()
+            result.fold(
+                onSuccess = { saved ->
+                    PilotRuntime.recordingFinished(saved.label, saved.uri.toString())
+                },
+                onFailure = { error ->
+                    PilotRuntime.recordingFailed(
+                        "Could not save recording: ${error.message ?: error.javaClass.simpleName}",
+                    )
+                },
+            )
+        }, "HxEgine recording").start()
     }
     private fun forwardFrame(image: Image) {
         val now = System.nanoTime()
@@ -203,8 +312,18 @@ class ProjectionService : Service() {
         display?.release()
         projection?.unregisterCallback(callback)
         projection?.stop()
-        // Close on the frame handler after any synchronous JNI copy has finished.
-        frames.post { reader?.close(); worker.quitSafely() }
+        // Finalize any recording and close on the frame handler after synchronous copies finish.
+        val done = CountDownLatch(1)
+        frames.post {
+            try {
+                runCatching { finishRecorder() }
+                runCatching { reader?.close() }
+            } finally {
+                worker.quitSafely()
+                done.countDown()
+            }
+        }
+        runCatching { done.await(2, TimeUnit.SECONDS) }
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }

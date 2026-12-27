@@ -11,6 +11,12 @@ object PilotRuntime {
     @Volatile var captureEpoch = 0L
     @Volatile var platformError: String? = null
     @Volatile var dashboardVisible = false
+    @Volatile var recording = false
+    @Volatile var recordingStartedAt = 0L
+    @Volatile var recordingSaving = false
+    @Volatile var recordingSaved: String? = null
+    @Volatile var recordingUri: String? = null
+    @Volatile var recordingError: String? = null
     private var initialization = JSONObject()
 
     @Synchronized fun connect(context: Context): String {
@@ -108,9 +114,51 @@ object PilotRuntime {
             }
         }, "HxEgine shutdown").start()
     }
+    fun recordingStarted() {
+        recordingSaving = false
+        recording = true
+        recordingStartedAt = android.os.SystemClock.elapsedRealtime()
+        recordingSaved = null
+        recordingUri = null
+        recordingError = null
+    }
+
+    fun recordingSavingStarted() {
+        recording = false
+        recordingStartedAt = 0L
+        recordingSaving = true
+        recordingError = null
+    }
+
+    fun recordingFinished(label: String, uri: String) {
+        recording = false
+        recordingStartedAt = 0L
+        recordingSaving = false
+        recordingSaved = label
+        recordingUri = uri
+        recordingError = null
+    }
+
+    fun recordingFailed(message: String) {
+        recording = false
+        recordingStartedAt = 0L
+        recordingSaving = false
+        recordingError = message
+    }
+
     fun status(): Map<String, Any?> = mapOf(
         "touch" to (PilotTouchService.current != null),
         "capture" to (captureEpoch != 0L),
         "error" to platformError,
+        "recording" to recording,
+        "recording_elapsed_ms" to if (recording) {
+            (android.os.SystemClock.elapsedRealtime() - recordingStartedAt).coerceAtLeast(0L)
+        } else {
+            0L
+        },
+        "recording_saving" to recordingSaving,
+        "recording_saved" to recordingSaved,
+        "recording_error" to recordingError,
+        "recording_shareable" to (!recordingUri.isNullOrBlank()),
     )
 }

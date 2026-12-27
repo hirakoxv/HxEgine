@@ -91,6 +91,26 @@ class MainActivity : FlutterActivity() {
                         moveTaskToBack(true)
                         result.success(null)
                     }
+                    "startRecording" -> {
+                        check(PilotRuntime.captureEpoch != 0L) { "Share your display before recording" }
+                        check(ProjectionService.beginRecording()) { "Recording could not start" }
+                        result.success(null)
+                    }
+                    "stopRecording" -> {
+                        ProjectionService.stopRecording()
+                        result.success(null)
+                    }
+                    "shareRecording" -> {
+                        val uriText=PilotRuntime.recordingUri ?: error("No recording is ready to share yet")
+                        check(uriText.isNotBlank()) { "No recording is ready to share yet" }
+                        val uri=Uri.parse(uriText)
+                        val send=Intent(Intent.ACTION_SEND).setType("video/mp4")
+                            .putExtra(Intent.EXTRA_STREAM,uri)
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        send.clipData=android.content.ClipData.newUri(contentResolver,"HxEgine recording",uri)
+                        startActivity(Intent.createChooser(send,"Share HxEgine recording"))
+                        result.success(null)
+                    }
                     "exit" -> PilotRuntime.exit(applicationContext) { error ->
                         if (error == null) result.success(null) else result.error("android_stop", error, null)
                     }

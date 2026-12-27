@@ -12,6 +12,10 @@
             android:authorities="${applicationId}.diagnostics" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/diagnostic_paths" />
         </provider>
+        <provider android:name=".RecordingProvider"
+            android:authorities="${applicationId}.recordings" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/recording_paths" />
+        </provider>
         <service android:name=".ProjectionService" android:exported="false"
             android:foregroundServiceType="mediaProjection" />
         <service android:name=".PilotTouchService" android:exported="true"

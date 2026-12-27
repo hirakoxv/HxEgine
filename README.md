@@ -62,7 +62,11 @@ its own preparation, packaging and Safari/Xcode steps in
    Auto is analyzing. Desktop draws the arrows in a click-through always-on-top
    overlay; Windows and macOS exclude it from screen capture, while Linux removes
    its known pixels before board detection. On Linux Wayland the overlay is
-   best-effort fullscreen placement.
+   best-effort fullscreen placement. On Android, **Record screen** in the floating
+   panel or the dashboard setup card saves a promotion clip of the shared display
+   (with arrows and controls) to `Movies/HxEgine`; Android allows only one active
+   screen-capture session, so HxEgine records from its existing capture stream
+   instead of a second screen-recorder app. See [Android recording notes](docs/INSTALLING.md#record-a-promotion-or-demo-clip-on-android).
 
 While playing, `P` plays the next move, `A` toggles Auto, `Esc` stops and goes
 back to the color screen. `←` / `→` change depth (Stockfish) or rating (Maia).

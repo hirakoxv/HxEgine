@@ -44,6 +44,17 @@ Color _hexColor(String value, {Color fallback = HxPalette.accent}) {
   return parsed == null ? fallback : Color(0xFF000000 | parsed);
 }
 
+String _recordingClock(int elapsedMs) {
+  final totalSeconds = elapsedMs < 0 ? 0 : elapsedMs ~/ 1000;
+  final seconds = totalSeconds % 60;
+  final minutes = (totalSeconds ~/ 60) % 60;
+  final hours = totalSeconds ~/ 3600;
+  String two(int value) => value.toString().padLeft(2, '0');
+  return hours > 0
+      ? '$hours:${two(minutes)}:${two(seconds)}'
+      : '$minutes:${two(seconds)}';
+}
+
 class _ArrowColorDialog extends StatefulWidget {
   final String initial;
   const _ArrowColorDialog({required this.initial});
@@ -636,7 +647,7 @@ class _PilotControlsState extends State<PilotControls> {
                 ),
                 content: Text(
                   controller.isAndroid
-                      ? 'Choose your color (Auto finds it from the board), enable touch control, then share your entire display.\n\nSwitch to the board and tap the floating bubble for Play, Auto and Stop. The small W / B / Auto button in the panel switches your color between moves. Drag the bubble or panel header to move it away from the board.\n\nThe Arrows button toggles live move arrows and percentages over the board. Start Play or Auto on your turn. Tap Stop to pause; opening this dashboard also pauses moves.'
+                      ? 'Choose your color (Auto finds it from the board), enable touch control, then share your entire display.\n\nSwitch to the board and tap the floating bubble for Play, Auto and Stop. The small W / B / Auto button in the panel switches your color between moves. Drag the bubble or panel header to move it away from the board.\n\nThe Arrows button toggles live move arrows and percentages over the board. Record screen in the floating panel or this dashboard saves the shared display, arrows and controls to Movies/HxEgine; Share recording sends the latest clip to another app. Start Play or Auto on your turn. Tap Stop to pause; opening this dashboard also pauses moves.'
                       : 'Color screen\nF — find my color from the board (Auto)\nW / B — White / Black\nD / C — drag / click moves\n↑ / ↓ — screenshot delay\n\nWhile playing\nP — play next move\nA — Auto play on / off (start on your turn)\nK / Q — kingside / queenside castling\nEsc — stop and go back to the color screen\n\nAnywhere\n← / → — depth (Stockfish) or rating (Maia); type any exact Elo from 100 to 3500\n\nLive move arrows draw over the board while enabled.\n\nWithout clicking HxEgine first\n${Platform.isMacOS ? '⌥⇧P / ⌥⇧A / ⌥⇧S' : 'Alt+Shift+P / A / S'} — play next move / Auto on or off / stop${controller.hotkeyProblem == null ? '' : '\n\n${controller.hotkeyProblem}'}',
                 ),
                 actions: [
@@ -818,6 +829,14 @@ class _PilotControlsState extends State<PilotControls> {
         busy && controller.state!['operation'] == 'initialize_capture';
     final failure =
         controller.platformState?['error'] as String? ?? controller.error;
+    final recording = controller.platformState?['recording'] == true;
+    final saving = controller.platformState?['recording_saving'] == true;
+    final saved = controller.platformState?['recording_saved'] as String?;
+    final recordError = controller.platformState?['recording_error'] as String?;
+    final shareable = controller.platformState?['recording_shareable'] == true;
+    final elapsed =
+        (controller.platformState?['recording_elapsed_ms'] as num?)?.toInt() ??
+        0;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -916,6 +935,72 @@ class _PilotControlsState extends State<PilotControls> {
                       : 'Share entire display',
                 ),
               ),
+              if (sharing) ...[
+                const SizedBox(height: 8),
+                OutlinedButton(
+                  key: const Key('android-record'),
+                  onPressed: saving
+                      ? null
+                      : () => controller.platformAction(
+                          recording ? 'stopRecording' : 'startRecording',
+                        ),
+                  child: Text(
+                    recording
+                        ? 'Stop recording · ${_recordingClock(elapsed)}'
+                        : saving
+                        ? 'Saving recording…'
+                        : 'Record screen',
+                  ),
+                ),
+                if (recording) ...[
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Recording includes the shared display, arrows and floating controls. Stop here or from the floating panel.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: HxPalette.textSecondary,
+                      height: 1.35,
+                    ),
+                  ),
+                ],
+              ],
+              if (recordError != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  recordError,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: HxPalette.error,
+                    height: 1.35,
+                  ),
+                ),
+              ],
+              if (saved != null) ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        saved,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: HxPalette.textSecondary,
+                          height: 1.35,
+                        ),
+                      ),
+                    ),
+                    if (shareable) ...[
+                      const SizedBox(width: 8),
+                      OutlinedButton(
+                        key: const Key('android-share-recording'),
+                        onPressed: () =>
+                            controller.platformAction('shareRecording'),
+                        child: const Text('Share recording'),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
             ],
           ],
         ),
